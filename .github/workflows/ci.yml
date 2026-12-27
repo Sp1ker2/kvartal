@@ -1,0 +1,36 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s --health-retries 30
+    defaults: { run: { working-directory: services } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: services/go.mod, cache-dependency-path: services/go.sum }
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: psql postgres://postgres:test@localhost:5432/postgres -c "ALTER SYSTEM SET max_connections = 500"
+      - run: docker restart ${{ job.services.db.id }} && until pg_isready -h localhost; do sleep 1; done
+      - run: go test -race ./...
+        env: { TEST_DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }
+
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./setup.sh && docker compose up -d --build --wait orders payments
+      - name: Orders under constant payment failures
+        run: docker compose run --rm stress
+      - if: failure()
+        run: docker compose logs --tail 100
