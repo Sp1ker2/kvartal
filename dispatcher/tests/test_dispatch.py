@@ -139,6 +139,26 @@ def test_lost_courier_with_parcel(run):
     run(scenario)
 
 
+def test_old_request_of_the_same_courier(run):
+    async def scenario(w):
+        await w.beat(1)
+        order = await w.order()
+        await w.dispatch.tick()
+        old = (await w.beat(1))["epoch"]
+        await w.dispatch.pickup(order, 1, old)
+        await w.silence(1)
+        await w.dispatch.tick()
+        await w.beat(1)  # back again, and gets the same order
+        await w.dispatch.tick()
+        new = (await w.beat(1))["epoch"]
+        await w.dispatch.pickup(order, 1, new)
+        with pytest.raises(Stale):  # "delivered", stuck in the network since the first time
+            await w.dispatch.deliver(order, 1, old)
+        assert w.orders.status[order] == "delivering"
+
+    run(scenario)
+
+
 def test_restart_does_not_lose_everybody(run):
     async def scenario(w):
         await w.beat()

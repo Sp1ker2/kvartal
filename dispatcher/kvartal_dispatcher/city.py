@@ -35,7 +35,7 @@ class City:
 class Roads:
     """Fastest routes between all pairs of crossings, with some streets closed.
 
-    The city is small: one Dijkstra per crossing takes about 50 ms in total, and
+    The city is small: one Dijkstra per crossing takes about 20 ms in total, and
     after that both a route and a cost matrix are plain lookups.
     """
 
