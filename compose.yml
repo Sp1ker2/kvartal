@@ -44,6 +44,26 @@ services:
     stop_grace_period: 15s
     restart: unless-stopped
 
+  dispatcher: # gives orders to couriers and plans their routes
+    build: &dispatcher { context: dispatcher, additional_contexts: { city: ./city } }
+    image: kvartal-dispatcher
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/dispatch
+    depends_on:
+      orders: { condition: service_healthy } # creates the event stream
+    healthcheck: { test: &py [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8002/healthz')"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+
+  life: # couriers' phones and customers; the only part that is a simulation
+    build: *dispatcher
+    image: kvartal-dispatcher
+    command: uvicorn kvartal_dispatcher.life:app --host 0.0.0.0 --port 8002 --no-access-log
+    depends_on:
+      dispatcher: { condition: service_healthy }
+      payments: { condition: service_healthy }
+    healthcheck: { test: *py, interval: 5s, retries: 20 }
+    restart: unless-stopped
+
   stress:
     image: kvartal-services
     command: stress
