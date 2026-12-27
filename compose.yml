@@ -1,0 +1,55 @@
+name: kvartal
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+    healthcheck: { test: pg_isready -h 127.0.0.1 -U postgres, interval: 2s, retries: 30 }
+    restart: unless-stopped
+
+  nats:
+    image: nats:2.11-alpine
+    command: -js -sd /data -m 8222
+    volumes: [natsdata:/data]
+    healthcheck: { test: wget -qO- http://127.0.0.1:8222/healthz, interval: 2s, retries: 30 }
+    restart: unless-stopped
+
+  payments: # internal: no published ports
+    build: services
+    image: kvartal-services
+    command: payments
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/payments
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: { test: wget -qO- http://127.0.0.1:8001/healthz, interval: 2s, retries: 30 }
+    restart: unless-stopped
+
+  orders:
+    build: services
+    image: kvartal-services
+    command: orders
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/orders
+    # Local only until the gateway with authentication exists.
+    ports: ["127.0.0.1:8095:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck: { test: wget -qO- http://127.0.0.1:8000/healthz, interval: 2s, retries: 30 }
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+  stress:
+    image: kvartal-services
+    command: stress
+    profiles: [tools]
+    depends_on: [orders, payments]
+
+volumes:
+  pgdata:
+  natsdata:
