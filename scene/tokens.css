@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#dce5e6, #0b131d);
+  --panel: light-dark(#ffffff, #141f2c);
+  --inset: light-dark(#eef3f2, #1c2a3a);
+  --line: light-dark(#d3dddd, #2a3a4d);
+  --ink: light-dark(#17302f, #e8eff2);
+  --soft: light-dark(#536b6b, #9db0bf);
+  --accent: light-dark(#c93a22, #ff8a63);
+  --on-accent: light-dark(#ffffff, #2a0d04);
+  --good: light-dark(#23744a, #6fd09b);
+  --warn: light-dark(#8a5a00, #f0bf5b);
+  --radius: 10px;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 16px/1.45 'Golos Text Variable', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
