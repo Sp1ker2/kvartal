@@ -8,4 +8,5 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
 FROM alpine:3.22
 RUN adduser -D -u 10001 app
 COPY --from=build /out/ /usr/local/bin/
+COPY --from=city city.json /city/city.json
 USER app

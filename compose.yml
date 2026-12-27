@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
 
   payments: # internal: no published ports
-    build: services
+    build: &services { context: services, additional_contexts: { city: ./city } }
     image: kvartal-services
     command: payments
     environment:
@@ -30,7 +30,7 @@ services:
     restart: unless-stopped
 
   orders:
-    build: services
+    build: *services
     image: kvartal-services
     command: orders
     environment:
