@@ -3,6 +3,7 @@ package orders
 import (
 	"bytes"
 	"context"
+	"errors"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -84,7 +85,7 @@ func (w *world) consistent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !stock.OK || !money.OK || stock.PaidTotal != money.Escrow {
+	if !stock.OK || !money.OK || stock.HeldTotal != money.Escrow || stock.SettledTotal != money.Settled {
 		t.Errorf("services disagree:\n%+v\n%+v", stock, money)
 	}
 }
@@ -98,6 +99,65 @@ func TestPaidAndDeclined(t *testing.T) {
 		t.Errorf("reason: %q", o.Reason)
 	}
 	wantStock(t, w.orders, 1, 9, 0)
+	w.consistent(t)
+}
+
+func TestDeliveredOrderPaysTheShop(t *testing.T) {
+	w := newWorld(t, 2)
+	req := request(ItemRequest{1, 1})
+	req.CustomerID = w.customer(t, 10000)
+	o := place(t, w.orders, req)
+	if _, err := w.orders.Deliver(t.Context(), o.ID); !errors.Is(err, ErrTransition) {
+		t.Errorf("delivered before pickup: %v", err)
+	}
+	w.wait(t, o.ID, Paid)
+	w.outage(t, payments.LoseResponse, "1") // the shop must not be paid twice
+	for range 2 {
+		if _, err := w.orders.PickUp(t.Context(), o.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.orders.Cancel(t.Context(), o.ID, "customer"); !errors.Is(err, ErrTransition) {
+		t.Errorf("cancelled on the way: %v", err)
+	}
+	for range 2 {
+		if _, err := w.orders.Deliver(t.Context(), o.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.wait(t, o.ID, Completed)
+	if a, _ := w.money.Audit(t.Context()); a.Escrow != 0 || a.Revenue != 1000 || a.Settled != 10000 {
+		t.Errorf("money: %+v", a)
+	}
+	w.consistent(t)
+}
+
+// A customer cancels while the courier takes the parcel. Exactly one wins.
+func TestCancelAgainstPickup(t *testing.T) {
+	w := newWorld(t, 1)
+	if _, err := w.orders.db.Exec(t.Context(), `UPDATE products SET received = 60, on_hand = 60`); err != nil {
+		t.Fatal(err)
+	}
+	for range 30 {
+		req := request(ItemRequest{1, 1})
+		req.CustomerID = w.customer(t, 10000)
+		o := place(t, w.orders, req)
+		w.wait(t, o.ID, Paid)
+		var errs [2]error
+		parallel(2, func(i int) {
+			if i == 0 {
+				_, errs[0] = w.orders.Cancel(t.Context(), o.ID, "customer")
+			} else {
+				_, errs[1] = w.orders.PickUp(t.Context(), o.ID)
+			}
+		})
+		if (errs[0] == nil) == (errs[1] == nil) {
+			t.Fatalf("cancel: %v, pickup: %v", errs[0], errs[1])
+		}
+		if errs[0] == nil {
+			w.wait(t, o.ID, Cancelled)
+		}
+	}
 	w.consistent(t)
 }
 

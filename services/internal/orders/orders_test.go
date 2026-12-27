@@ -31,7 +31,7 @@ func parallel(n int, fn func(i int)) {
 	wg.Wait()
 }
 
-func request(items ...ItemRequest) Request { return Request{uuid.New(), 1, items} }
+func request(items ...ItemRequest) Request { return Request{uuid.New(), 1, 0, items} }
 
 func place(t *testing.T, s *Service, req Request) Order {
 	t.Helper()
@@ -141,9 +141,9 @@ func TestDoubleClickCreatesOneOrder(t *testing.T) {
 func TestUnknownShopOrProduct(t *testing.T) {
 	s := setup(t)
 	for name, req := range map[string]Request{
-		"shop":                  {uuid.New(), 99, []ItemRequest{{1, 1}}},
-		"product":               {uuid.New(), 1, []ItemRequest{{99, 1}}},
-		"product of other shop": {uuid.New(), 2, []ItemRequest{{1, 1}}},
+		"shop":                  {uuid.New(), 99, 0, []ItemRequest{{1, 1}}},
+		"product":               {uuid.New(), 1, 0, []ItemRequest{{99, 1}}},
+		"product of other shop": {uuid.New(), 2, 0, []ItemRequest{{1, 1}}},
 	} {
 		if _, _, err := s.Place(t.Context(), "k", req); !errors.Is(err, ErrProduct) {
 			t.Errorf("%s: %v", name, err)
@@ -180,4 +180,22 @@ func TestStockFollowsStatus(t *testing.T) {
 	if err != nil || len(history) != 4 || history[3].Status != Cancelled {
 		t.Errorf("history: %+v, %v", history, err)
 	}
+}
+
+func TestListAndRestock(t *testing.T) {
+	s := setup(t)
+	mine := request(ItemRequest{1, 8})
+	place(t, s, mine)
+	place(t, s, request(ItemRequest{2, 1}))
+	if got, err := s.List(t.Context(), mine.CustomerID, 50); err != nil || len(got) != 1 || got[0].Items[0].Quantity != 8 {
+		t.Errorf("my orders: %+v, %v", got, err)
+	}
+	if got, err := s.List(t.Context(), uuid.Nil, 50); err != nil || len(got) != 2 {
+		t.Errorf("all orders: %+v, %v", got, err)
+	}
+	if n, err := s.Restock(t.Context(), 9); err != nil || n != 1 {
+		t.Errorf("restocked %d, %v", n, err)
+	}
+	wantStock(t, s, 1, 17, 8)
+	wantStock(t, s, 2, 10, 1)
 }

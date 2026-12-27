@@ -11,7 +11,9 @@ import (
 	"kvartal/services/internal/web"
 )
 
-func Handler(s *Service) http.Handler {
+// Handler is an internal API: the gateway checks who is asking. known tells
+// whether a delivery address exists.
+func Handler(s *Service, known func(address int) bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/shops", web.Handler(func(r *http.Request) (int, any, error) {
 		shops, err := s.Shops(r.Context())
@@ -34,6 +36,9 @@ func Handler(s *Service) http.Handler {
 		if err := validate(key, req); err != nil {
 			return 0, nil, err
 		}
+		if req.Address != 0 && !known(req.Address) {
+			return 0, nil, web.Fail(422, "unknown_address", "no such address")
+		}
 		order, created, err := s.Place(r.Context(), key, req)
 		if err != nil {
 			return 0, nil, translate(err)
@@ -42,6 +47,21 @@ func Handler(s *Service) http.Handler {
 			return 201, order, nil
 		}
 		return 200, order, nil
+	}))
+	mux.Handle("GET /api/orders", web.Handler(func(r *http.Request) (int, any, error) {
+		var customer uuid.UUID
+		if q := r.URL.Query().Get("customerId"); q != "" {
+			var err error
+			if customer, err = uuid.Parse(q); err != nil || customer == uuid.Nil {
+				return 0, nil, web.Fail(422, "validation", "bad customerId") // must not mean "everybody"
+			}
+		}
+		orders, err := s.List(r.Context(), customer, 50)
+		return 200, orders, err
+	}))
+	mux.Handle("POST /api/restock", web.Handler(func(r *http.Request) (int, any, error) {
+		n, err := s.Restock(r.Context(), 500)
+		return 200, map[string]int64{"products": n}, err
 	}))
 	withID := func(fn func(r *http.Request, id uuid.UUID) (any, error)) web.Handler {
 		return func(r *http.Request) (int, any, error) {
@@ -61,6 +81,12 @@ func Handler(s *Service) http.Handler {
 	}))
 	mux.Handle("POST /api/orders/{id}/cancel", withID(func(r *http.Request, id uuid.UUID) (any, error) {
 		return s.Cancel(r.Context(), id, "customer")
+	}))
+	mux.Handle("POST /api/orders/{id}/pickup", withID(func(r *http.Request, id uuid.UUID) (any, error) {
+		return s.PickUp(r.Context(), id)
+	}))
+	mux.Handle("POST /api/orders/{id}/deliver", withID(func(r *http.Request, id uuid.UUID) (any, error) {
+		return s.Deliver(r.Context(), id)
 	}))
 	mux.Handle("GET /api/audit", web.Handler(func(r *http.Request) (int, any, error) {
 		a, err := s.Audit(r.Context())

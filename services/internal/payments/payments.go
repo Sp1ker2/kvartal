@@ -247,6 +247,7 @@ type Audit struct {
 	WrongBalances  int64 `json:"wrongBalances"`  // accounts that differ from their entries
 	Escrow         int64 `json:"escrow"`         // held for orders on the way
 	EscrowExpected int64 `json:"escrowExpected"` // sum of captured payments
+	Settled        int64 `json:"settled"`        // orders whose shops are paid
 	Revenue        int64 `json:"revenue"`
 	Transfers      int64 `json:"transfers"`
 }
@@ -259,9 +260,10 @@ func (s *Service) Audit(ctx context.Context) (a Audit, err error) {
 		       (SELECT count(*) FROM accounts a LEFT JOIN sums s ON s.account_id = a.id WHERE a.balance <> coalesce(s.total, 0)),
 		       (SELECT balance FROM accounts WHERE id = 'escrow'),
 		       (SELECT coalesce(sum(amount), 0)::bigint FROM payments WHERE status = 'captured'),
+		       (SELECT coalesce(sum(amount), 0)::bigint FROM payments WHERE status = 'settled'),
 		       (SELECT balance FROM accounts WHERE id = 'revenue'),
 		       (SELECT count(*) FROM transfers)`).
-		Scan(&a.TotalBalance, &a.WrongBalances, &a.Escrow, &a.EscrowExpected, &a.Revenue, &a.Transfers)
+		Scan(&a.TotalBalance, &a.WrongBalances, &a.Escrow, &a.EscrowExpected, &a.Settled, &a.Revenue, &a.Transfers)
 	a.OK = err == nil && a.TotalBalance == 0 && a.WrongBalances == 0 && a.Escrow == a.EscrowExpected
 	return a, err
 }

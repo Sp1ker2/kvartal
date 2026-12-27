@@ -16,14 +16,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Payments is the part of the payments API that the saga needs. Both calls
+// Payments is the part of the payments API that the saga needs. All calls
 // must be idempotent by order id.
 type Payments interface {
 	Charge(ctx context.Context, o Order) (status string, err error)
 	Cancel(ctx context.Context, orderID uuid.UUID) error
+	Settle(ctx context.Context, orderID uuid.UUID) error
 }
 
-// Saga drives every unfinished order to its end: paid or cancelled.
+// Saga drives every unfinished order to its next stop: paid,
+// completed or cancelled.
 //
 // The state is in the database, not in memory. If the process dies between two
 // steps, the lease of the order runs out and any replica repeats the step.
@@ -69,8 +71,11 @@ func (s *Saga) step(ctx context.Context) (found bool, err error) {
 	// An attempt already started is finished even during shutdown.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.Lease/2)
 	defer cancel()
-	if o.Status == Cancelling {
-		return true, s.cancel(ctx, o)
+	switch o.Status {
+	case Cancelling:
+		return true, s.finish(ctx, o, s.Payments.Cancel, Cancelled)
+	case Delivered:
+		return true, s.finish(ctx, o, s.Payments.Settle, Completed)
 	}
 	return true, s.charge(ctx, o)
 }
@@ -80,7 +85,7 @@ func (s *Saga) step(ctx context.Context) (found bool, err error) {
 func (s *Saga) claim(ctx context.Context) (Order, error) {
 	var id uuid.UUID
 	err := s.Orders.db.QueryRow(ctx, `UPDATE orders SET attempts = attempts + 1, next_attempt_at = now() + $1::interval
-		WHERE id = (SELECT id FROM orders WHERE status IN ('awaiting_payment', 'cancelling') AND next_attempt_at <= now()
+		WHERE id = (SELECT id FROM orders WHERE status IN ('awaiting_payment', 'cancelling', 'delivered') AND next_attempt_at <= now()
 		            ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 		RETURNING id`, s.Lease).Scan(&id)
 	if err != nil {
@@ -112,11 +117,13 @@ func (s *Saga) charge(ctx context.Context, o Order) error {
 	return s.retry(ctx, o, fmt.Errorf("unexpected payment status %q", status))
 }
 
-func (s *Saga) cancel(ctx context.Context, o Order) error {
-	if err := s.Payments.Cancel(ctx, o.ID); err != nil {
-		return s.retry(ctx, o, err) // never gives up: this is the customer's money
+// finish returns the money or pays the shop. It never gives up: somebody is
+// waiting for this money.
+func (s *Saga) finish(ctx context.Context, o Order, pay func(context.Context, uuid.UUID) error, to Status) error {
+	if err := pay(ctx, o.ID); err != nil {
+		return s.retry(ctx, o, err)
 	}
-	return ignoreMoved(s.Orders.move(ctx, o.ID, Cancelled, ""))
+	return ignoreMoved(s.Orders.move(ctx, o.ID, to, ""))
 }
 
 // retry plans the next attempt with exponential backoff. The version check
@@ -155,6 +162,11 @@ func (c *PaymentsClient) Charge(ctx context.Context, o Order) (string, error) {
 
 func (c *PaymentsClient) Cancel(ctx context.Context, orderID uuid.UUID) error {
 	_, err := c.post(ctx, "/payments/"+orderID.String()+"/cancel", nil)
+	return err
+}
+
+func (c *PaymentsClient) Settle(ctx context.Context, orderID uuid.UUID) error {
+	_, err := c.post(ctx, "/payments/"+orderID.String()+"/settle", nil)
 	return err
 }
 

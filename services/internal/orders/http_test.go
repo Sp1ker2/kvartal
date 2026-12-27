@@ -9,7 +9,7 @@ import (
 )
 
 func TestOrderAPI(t *testing.T) {
-	h := Handler(setup(t))
+	h := Handler(setup(t), func(a int) bool { return a == 7 })
 	customer := uuid.NewString()
 	for _, c := range []struct {
 		name, key, items string
@@ -34,7 +34,20 @@ func TestOrderAPI(t *testing.T) {
 			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
 		}
 	}
+	for address, code := range map[string]int{"7": 201, "8": 422, "-1": 422} {
+		r := httptest.NewRequest("POST", "/api/orders", strings.NewReader(`{"customerId":"`+customer+`","shopId":1,"address":`+address+`,"items":[{"productId":2,"quantity":1}]}`))
+		r.Header.Set("Idempotency-Key", "address "+address)
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != code {
+			t.Errorf("address %s: %d %s", address, w.Code, w.Body)
+		}
+	}
 	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/orders?customerId=00000000-0000-0000-0000-000000000000", nil))
+	if w.Code != 422 {
+		t.Errorf("empty customer lists everybody: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/orders/"+uuid.NewString(), nil))
 	if w.Code != 404 {
 		t.Errorf("missing order: %d", w.Code)

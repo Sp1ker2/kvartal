@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"os"
@@ -44,6 +45,11 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	houses, err := loadHouses(cmp.Or(os.Getenv("CITY_FILE"), "/city/city.json"))
+	if err != nil {
+		return err
+	}
+
 	nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://nats:4222"), nats.Name("orders"), nats.MaxReconnects(-1))
 	if err != nil {
 		return err
@@ -65,5 +71,25 @@ func run(ctx context.Context) error {
 	defer background.Wait() // finish payments in progress before closing the database
 	background.Go(func() { saga.Run(ctx) })
 	background.Go(func() { relay.Run(ctx) })
-	return web.Serve(ctx, ":8000", orders.Handler(service))
+	return web.Serve(ctx, ":8000", orders.Handler(service, func(address int) bool { return houses[address] }))
+}
+
+func loadHouses(path string) (map[int]bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var city struct {
+		Houses []struct {
+			ID int `json:"id"`
+		} `json:"houses"`
+	}
+	if err := json.Unmarshal(data, &city); err != nil {
+		return nil, err
+	}
+	known := map[int]bool{}
+	for _, h := range city.Houses {
+		known[h.ID] = true
+	}
+	return known, nil
 }

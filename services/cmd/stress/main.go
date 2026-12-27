@@ -110,7 +110,7 @@ func main() {
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(300 * time.Millisecond) {
 		var stock struct {
 			OK        bool             `json:"ok"`
-			PaidTotal int64            `json:"paidTotal"`
+			HeldTotal int64            `json:"heldTotal"`
 			Orders    map[string]int64 `json:"orders"`
 			Unsent    int64            `json:"unsentEvents"`
 		}
@@ -120,15 +120,15 @@ func main() {
 		}
 		call("GET", *orders+"/api/audit", "", nil, &stock)
 		call("GET", *payments+"/audit", "", nil, &money)
-		if stock.Orders["awaiting_payment"]+stock.Orders["cancelling"]+stock.Unsent > 0 || stock.Orders == nil {
+		if stock.Orders["awaiting_payment"]+stock.Orders["cancelling"]+stock.Orders["delivered"]+stock.Unsent > 0 || stock.Orders == nil {
 			if time.Now().After(deadline) {
 				log.Fatalf("orders are stuck: %+v", stock)
 			}
 			continue
 		}
 		fmt.Printf("orders %v, all settled %.1fs after the start\nstock ok: %v, ledger ok: %v, paid orders %d = escrow %d\n",
-			stock.Orders, time.Since(started).Seconds(), stock.OK, money.OK, stock.PaidTotal, money.Escrow)
-		if !stock.OK || !money.OK || stock.PaidTotal != money.Escrow || failed.Load() > 0 {
+			stock.Orders, time.Since(started).Seconds(), stock.OK, money.OK, stock.HeldTotal, money.Escrow)
+		if !stock.OK || !money.OK || stock.HeldTotal != money.Escrow || failed.Load() > 0 {
 			log.Fatal("CHECK FAILED")
 		}
 		fmt.Println("CHECK PASSED")
