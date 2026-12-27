@@ -2,3 +2,4 @@
 CREATE DATABASE orders;
 CREATE DATABASE payments;
 CREATE DATABASE dispatch;
+CREATE DATABASE gateway;

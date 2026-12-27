@@ -29,14 +29,12 @@ services:
     healthcheck: { test: wget -qO- http://127.0.0.1:8001/healthz, interval: 2s, retries: 30 }
     restart: unless-stopped
 
-  orders:
+  orders: # internal too: the gateway checks who is asking
     build: *services
     image: kvartal-services
     command: orders
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/orders
-    # Local only until the gateway with authentication exists.
-    ports: ["127.0.0.1:8095:8000"]
     depends_on:
       postgres: { condition: service_healthy }
       nats: { condition: service_healthy }
@@ -62,6 +60,30 @@ services:
       dispatcher: { condition: service_healthy }
       payments: { condition: service_healthy }
     healthcheck: { test: *py, interval: 5s, retries: 20 }
+    restart: unless-stopped
+
+  gateway: # logins, access rules, live events
+    build: *services
+    image: kvartal-services
+    command: gateway
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/gateway
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
+      DEMO: ${DEMO:-true}
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck: { test: wget -qO- http://127.0.0.1:8003/healthz, interval: 2s, retries: 30 }
+    restart: unless-stopped
+
+  site: # nginx: the shop at /, the control panel at /control/, the API at /api/
+    build: { context: ., dockerfile: deploy/site.Dockerfile }
+    image: kvartal-site
+    ports: ["${LISTEN:-127.0.0.1:8095}:80"]
+    depends_on:
+      gateway: { condition: service_healthy }
+    healthcheck: { test: wget -qO- http://127.0.0.1/, interval: 3s, retries: 20 }
     restart: unless-stopped
 
   stress:
