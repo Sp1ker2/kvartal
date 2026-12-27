@@ -71,10 +71,10 @@ func (g *Gateway) State(ctx context.Context) State {
 		s = g.collect(ctx)
 		// The two audits are taken at slightly different moments, so one
 		// mismatch proves nothing. A real one does not go away.
-		if s.Verdict = verdict(s.Stock, s.Money); s.Verdict != "broken" || attempt == 2 {
+		if s.Verdict = verdict(s.Stock, s.Money); s.Verdict == "ok" || s.Verdict == "unknown" || attempt == 2 {
 			break
 		}
-		time.Sleep(150 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 	g.state, g.stateAt = s, time.Now()
 	return s
