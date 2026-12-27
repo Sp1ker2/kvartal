@@ -125,6 +125,20 @@ func (g *Gateway) Handler() http.Handler {
 	mux := http.NewServeMux()
 	g.shopRoutes(mux)
 	g.controlRoutes(mux)
+	// For monitoring from outside: which part of the system does not work.
+	parts := map[string]string{"orders": g.OrdersURL + "/healthz", "payments": g.PaymentsURL + "/ready",
+		"dispatcher": g.DispatcherURL + "/healthz", "city": g.LifeURL + "/healthz"}
+	mux.Handle("GET /api/health/{part}", web.Handler(func(r *http.Request) (int, any, error) {
+		url, ok := parts[r.PathValue("part")]
+		if !ok {
+			return 0, nil, web.Fail(404, "not_found", "no such part")
+		}
+		status, _, err := g.call(r.Context(), "GET", url, "", nil)
+		if err != nil || status != 200 {
+			return 0, nil, web.Fail(503, "unavailable", "this part does not work")
+		}
+		return 200, map[string]bool{"ok": true}, nil
+	}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if g.db.Ping(r.Context()) != nil {
 			w.WriteHeader(503)

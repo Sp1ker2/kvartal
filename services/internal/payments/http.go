@@ -46,6 +46,11 @@ func Handler(s *Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/payments", outage.Wrap(pay))
 	mux.Handle("/payments/", outage.Wrap(pay))
+	// Unlike /healthz, this one fails together with the payments, so monitoring
+	// sees an outage made for a demo, and Docker does not.
+	mux.Handle("GET /ready", outage.Wrap(web.Handler(func(r *http.Request) (int, any, error) {
+		return 200, struct{}{}, s.db.Ping(r.Context())
+	})))
 	mux.Handle("POST /outage", web.Handler(outage.set))
 	mux.Handle("GET /audit", web.Handler(func(r *http.Request) (int, any, error) {
 		a, err := s.Audit(r.Context())

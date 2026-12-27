@@ -127,6 +127,24 @@ func TestControlIsForOperators(t *testing.T) {
 	}
 }
 
+func TestHealthShowsAnOutage(t *testing.T) {
+	b := &browser{site: newSite(t, Config{Demo: true})}
+	b.do("POST", "/api/control/demo", "")
+	want := func(part string, code int) {
+		t.Helper()
+		if got, body := b.do("GET", "/api/health/"+part, ""); got != code {
+			t.Errorf("%s: %d %s, want %d", part, got, body, code)
+		}
+	}
+	want("orders", 200)
+	want("payments", 200)
+	want("dispatcher", 503) // not running here
+	want("passwords", 404)
+	b.do("POST", "/api/control/outage", `{"mode":"refuse"}`)
+	want("payments", 503)
+	want("orders", 200)
+}
+
 func TestNoPasswordMeansNoLogin(t *testing.T) {
 	b := &browser{site: newSite(t, Config{})}
 	if code, _ := b.do("POST", "/api/control/login", `{"password":""}`); code != 401 {
