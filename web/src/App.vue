@@ -118,8 +118,9 @@ footer { padding: 14px 24px 20px; border-top: 1px solid var(--line); }
 .to { margin-top: 8px; font-size: 14px; color: var(--soft); text-align: center; }
 .problem { margin-bottom: 8px; color: var(--accent); font-size: 15px; }
 @media (max-width: 860px) {
-  header { height: 56px; padding: 0 16px; gap: 18px; }
-  .about { font-size: 0; }
+  header { height: 56px; padding: 0 16px; gap: 14px; }
+  .about { display: none; }
+  h1 { flex: 1; font-size: 20px; }
   main { display: block; height: auto; }
   main > :first-child { height: 46dvh; }
   .panel { margin: 0; border-radius: 16px 16px 0 0; overflow: visible; }
