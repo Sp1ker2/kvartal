@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"kvartal/services/internal/pg"
 	"kvartal/services/internal/pg/pgtest"
@@ -204,4 +205,53 @@ func TestDatabaseRefusesBadEntries(t *testing.T) {
 		}
 	}
 	wantAudit(t, s)
+}
+
+// Orders that were paid before the escrow was divided are finished from the old account.
+func TestOldEscrowIsPaidOut(t *testing.T) {
+	s := setup(t)
+	buyer := customer(t, s, 1000)
+	var old []uuid.UUID
+	for range 2 {
+		c := Charge{uuid.New(), buyer, 1, 300}
+		old = append(old, c.OrderID)
+		if _, err := s.db.Exec(t.Context(), `INSERT INTO payments (order_id, customer_id, shop_id, amount, status) VALUES ($1, $2, $3, $4, 'captured')`,
+			c.OrderID, c.CustomerID, c.ShopID, c.Amount); err != nil {
+			t.Fatal(err)
+		}
+		if err := pgx.BeginFunc(t.Context(), s.db, func(tx pgx.Tx) error {
+			return transfer(t.Context(), tx, c.OrderID.String(), "capture", entry{customerAccount(buyer), -c.Amount}, entry{escrow, c.Amount})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Capture(t.Context(), Charge{uuid.New(), buyer, 1, 100}); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := s.Audit(t.Context()); !a.OK || a.Escrow != 700 {
+		t.Errorf("old and new together: %+v", a)
+	}
+	if err := s.Settle(t.Context(), old[0]); err != nil {
+		t.Error(err)
+	}
+	if st, err := s.Cancel(t.Context(), old[1]); st != Refunded || err != nil {
+		t.Error(st, err)
+	}
+	if left, err := balanceOf(t.Context(), s.db, escrow); left != 0 || err != nil {
+		t.Errorf("left in the old account: %d, %v", left, err)
+	}
+	if a, _ := s.Audit(t.Context()); !a.OK || a.Escrow != 100 || a.Revenue != 30 {
+		t.Errorf("audit: %+v", a)
+	}
+	wantBalance(t, s, buyer, 600)
+}
+
+func TestOrdersAreSpreadOverAllParts(t *testing.T) {
+	seen := map[string]bool{}
+	for range 2000 {
+		seen[part(escrow, uuid.New())] = true
+	}
+	if len(seen) != parts || !seen["escrow:00"] || !seen["escrow:15"] {
+		t.Errorf("parts in use: %d", len(seen))
+	}
 }

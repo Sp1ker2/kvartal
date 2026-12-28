@@ -40,8 +40,15 @@ const (
 	world   = "world"
 	escrow  = "escrow"
 	revenue = "revenue"
+	parts   = 16   // of escrow and of revenue, see 002_parts.sql
 	feeBps  = 1000 // commission, 10%
 )
+
+// part spreads orders over the parts of a busy account, so that payments of
+// different orders do not wait for each other. The id is random, any byte will do.
+func part(account string, order uuid.UUID) string {
+	return fmt.Sprintf("%s:%02d", account, order[len(order)-1]%parts)
+}
 
 func customerAccount(id uuid.UUID) string { return "customer:" + id.String() }
 func shopAccount(id int64) string         { return fmt.Sprintf("shop:%d", id) }
@@ -64,8 +71,8 @@ func (s *Service) Capture(ctx context.Context, c Charge) (Status, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// The insert is the lock: a concurrent copy of this request waits here
 		// for our commit and then takes the "already exists" branch.
-		tag, err := tx.Exec(ctx, `INSERT INTO payments (order_id, customer_id, shop_id, amount, status)
-			VALUES ($1, $2, $3, $4, 'captured') ON CONFLICT DO NOTHING`, c.OrderID, c.CustomerID, c.ShopID, c.Amount)
+		tag, err := tx.Exec(ctx, `INSERT INTO payments (order_id, customer_id, shop_id, amount, status, held_in)
+			VALUES ($1, $2, $3, $4, 'captured', $5) ON CONFLICT DO NOTHING`, c.OrderID, c.CustomerID, c.ShopID, c.Amount, part(escrow, c.OrderID))
 		if err != nil {
 			return err
 		}
@@ -89,7 +96,7 @@ func (s *Service) Capture(ctx context.Context, c Charge) (Status, error) {
 			return setStatus(ctx, tx, c.OrderID, status)
 		}
 		return transfer(ctx, tx, c.OrderID.String(), "capture",
-			entry{customerAccount(c.CustomerID), -c.Amount}, entry{escrow, c.Amount})
+			entry{customerAccount(c.CustomerID), -c.Amount}, entry{part(escrow, c.OrderID), c.Amount})
 	})
 	return status, err
 }
@@ -104,7 +111,7 @@ func (s *Service) Cancel(ctx context.Context, orderID uuid.UUID) (Status, error)
 		if err != nil || tag.RowsAffected() == 1 {
 			return err
 		}
-		c, current, err := lock(ctx, tx, orderID)
+		c, heldIn, current, err := lock(ctx, tx, orderID)
 		if err != nil {
 			return err
 		}
@@ -118,7 +125,7 @@ func (s *Service) Cancel(ctx context.Context, orderID uuid.UUID) (Status, error)
 				return err
 			}
 			return transfer(ctx, tx, orderID.String(), "refund",
-				entry{escrow, -c.Amount}, entry{customerAccount(c.CustomerID), c.Amount})
+				entry{heldIn, -c.Amount}, entry{customerAccount(c.CustomerID), c.Amount})
 		}
 		return nil // nothing was taken, or it is already returned
 	})
@@ -128,7 +135,7 @@ func (s *Service) Cancel(ctx context.Context, orderID uuid.UUID) (Status, error)
 // Settle pays the shop after delivery and keeps the commission.
 func (s *Service) Settle(ctx context.Context, orderID uuid.UUID) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		c, status, err := lock(ctx, tx, orderID)
+		c, heldIn, status, err := lock(ctx, tx, orderID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotHeld
 		}
@@ -143,7 +150,7 @@ func (s *Service) Settle(ctx context.Context, orderID uuid.UUID) error {
 		}
 		fee, share := split(c.Amount)
 		return transfer(ctx, tx, orderID.String(), "settle",
-			entry{escrow, -c.Amount}, entry{shopAccount(c.ShopID), share}, entry{revenue, fee})
+			entry{heldIn, -c.Amount}, entry{shopAccount(c.ShopID), share}, entry{part(revenue, orderID), fee})
 	})
 }
 
@@ -193,16 +200,16 @@ func balanceOf(ctx context.Context, q querier, account string) (balance int64, e
 	return balance, err
 }
 
-func lock(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) (c Charge, status Status, err error) {
+func lock(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) (c Charge, heldIn string, status Status, err error) {
 	c.OrderID = orderID
 	var customer *uuid.UUID
 	var shop, amount *int64
-	err = tx.QueryRow(ctx, `SELECT customer_id, shop_id, amount, status FROM payments WHERE order_id = $1 FOR UPDATE`, orderID).
-		Scan(&customer, &shop, &amount, &status)
+	err = tx.QueryRow(ctx, `SELECT customer_id, shop_id, amount, held_in, status FROM payments WHERE order_id = $1 FOR UPDATE`, orderID).
+		Scan(&customer, &shop, &amount, &heldIn, &status)
 	if err == nil && customer != nil { // nil only for a tombstone
 		c.CustomerID, c.ShopID, c.Amount = *customer, *shop, *amount
 	}
-	return c, status, err
+	return c, heldIn, status, err
 }
 
 func setStatus(ctx context.Context, tx pgx.Tx, orderID uuid.UUID, status Status) error {
@@ -258,10 +265,10 @@ func (s *Service) Audit(ctx context.Context) (a Audit, err error) {
 		WITH sums AS (SELECT account_id, sum(amount) AS total FROM entries GROUP BY 1)
 		SELECT (SELECT sum(balance)::bigint FROM accounts),
 		       (SELECT count(*) FROM accounts a LEFT JOIN sums s ON s.account_id = a.id WHERE a.balance <> coalesce(s.total, 0)),
-		       (SELECT balance FROM accounts WHERE id = 'escrow'),
+		       (SELECT sum(balance)::bigint FROM accounts WHERE id = 'escrow' OR id LIKE 'escrow:%'),
 		       (SELECT coalesce(sum(amount), 0)::bigint FROM payments WHERE status = 'captured'),
 		       (SELECT coalesce(sum(amount), 0)::bigint FROM payments WHERE status = 'settled'),
-		       (SELECT balance FROM accounts WHERE id = 'revenue'),
+		       (SELECT sum(balance)::bigint FROM accounts WHERE id = 'revenue' OR id LIKE 'revenue:%'),
 		       (SELECT count(*) FROM transfers)`).
 		Scan(&a.TotalBalance, &a.WrongBalances, &a.Escrow, &a.EscrowExpected, &a.Settled, &a.Revenue, &a.Transfers)
 	a.OK = err == nil && a.TotalBalance == 0 && a.WrongBalances == 0 && a.Escrow == a.EscrowExpected

@@ -17,7 +17,7 @@ import (
 )
 
 // New skips the test unless TEST_DATABASE_URL points to a PostgreSQL server.
-func New(t *testing.T, migrations fs.FS) *pgxpool.Pool {
+func New(t testing.TB, migrations fs.FS) *pgxpool.Pool {
 	t.Helper()
 	server := os.Getenv("TEST_DATABASE_URL")
 	if server == "" {
