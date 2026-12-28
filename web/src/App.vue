@@ -114,7 +114,7 @@ select { width: 100%; margin-top: 12px; padding: 12px; border: 1px solid var(--s
   .card-enter-active, .card-leave-active, .card-move { transition: transform .45s cubic-bezier(.3, 1.3, .5, 1), opacity .3s; }
   .card-enter-from, .card-leave-to { opacity: 0; transform: translateY(-24px) scale(.96); }
 }
-@keyframes arrive { from { opacity: 0; transform: translateX(28px); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(18px); } }
 @keyframes hop { 40% { transform: translateY(-16px) rotate(8deg); } }
 @keyframes pop { from { transform: scale(1.7); } }
 .name { line-height: 1.3; }
