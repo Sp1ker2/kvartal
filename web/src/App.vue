@@ -3,6 +3,7 @@ import { rub } from '@scene/format'
 import { isDark, onSystemTheme, toggleTheme } from '@scene/theme'
 import { computed, onMounted, ref } from 'vue'
 import CityMap from './components/CityMap.vue'
+import HouseSwitch from './components/HouseSwitch.vue'
 import Goods from './components/Goods.vue'
 import OrderCard from './components/OrderCard.vue'
 import { city, houseById, useStore } from './store'
@@ -25,7 +26,7 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
     <p class="about">Живой город, учебные деньги</p>
     <a href="/control/">Пульт</a>
     <a href="https://github.com/Sp1ker2/kvartal">Код</a>
-    <button type="button" class="theme" @click="dark = toggleTheme()">{{ dark ? 'День' : 'Ночь' }}</button>
+    <HouseSwitch :dark="dark" @toggle="dark = toggleTheme()" />
   </header>
 
   <main>
@@ -34,7 +35,7 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
     <div class="panel">
       <div class="scroll">
         <section v-if="store.active.length" class="orders" aria-label="Мои заказы">
-          <OrderCard v-for="o in store.active" :key="o.id" :order="o" />
+          <TransitionGroup name="card"><OrderCard v-for="o in store.active" :key="o.id" :order="o" /></TransitionGroup>
         </section>
 
         <section>
@@ -50,8 +51,8 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
           <div class="shops" role="group" aria-label="Лавки">
             <button v-for="s in store.shops" :key="s.id" type="button" :aria-pressed="s.id === store.shopId" @click="store.choose(s.id)">{{ s.name }}</button>
           </div>
-          <ul class="goods">
-            <li v-for="p in store.goods" :key="p.id">
+          <ul :key="store.shopId ?? 0" class="goods">
+            <li v-for="(p, n) in store.goods" :key="p.id" :class="{ taken: store.cart[p.id] }" :style="{ '--n': n }">
               <Goods :id="p.id" />
               <div class="name">
                 <p>{{ p.name }}</p>
@@ -60,7 +61,7 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
               <span v-if="p.available < 1 && !store.cart[p.id]" class="none">Раскупили</span>
               <div v-else-if="store.cart[p.id]" class="count">
                 <button type="button" :aria-label="`Убрать: ${p.name}`" @click="store.setQuantity(p, store.cart[p.id]! - 1)">−</button>
-                <output>{{ store.cart[p.id] }}</output>
+                <output :key="store.cart[p.id]">{{ store.cart[p.id] }}</output>
                 <button type="button" :aria-label="`Ещё: ${p.name}`" :disabled="store.cart[p.id]! >= Math.min(p.available, 20)" @click="store.setQuantity(p, store.cart[p.id]! + 1)">+</button>
               </div>
               <button v-else type="button" class="add" :aria-label="`В корзину: ${p.name}`" @click="store.setQuantity(p, 1)">В корзину</button>
@@ -93,7 +94,6 @@ h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight
 h1 svg { width: 30px; }
 .about { flex: 1; color: var(--soft); }
 header a { color: var(--ink); text-underline-offset: 4px; padding: 10px 0; }
-.theme { min-width: 72px; padding: 9px 14px; border: 1px solid var(--soft); border-radius: var(--radius); background: none; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: calc(100dvh - 64px); }
 .panel { display: flex; flex-direction: column; min-height: 0; margin: 0 16px 16px 0; border-radius: 16px; background: var(--panel); overflow: hidden; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; display: grid; gap: 28px; align-content: start; }
@@ -105,6 +105,18 @@ select { width: 100%; margin-top: 12px; padding: 12px; border: 1px solid var(--s
 .goods li { display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; padding: 10px 0; }
 .goods li + li { border-top: 1px solid var(--line); }
 .goods svg { width: 56px; }
+@media (prefers-reduced-motion: no-preference) {
+  .goods li { animation: arrive .4s cubic-bezier(.2, .9, .3, 1) calc(var(--n) * 45ms) backwards; }
+  .goods svg { transition: transform .3s cubic-bezier(.4, 1.9, .5, 1); }
+  .goods li:hover svg { transform: rotate(-5deg) scale(1.08); }
+  .goods .taken svg { animation: hop .45s cubic-bezier(.3, 1.6, .5, 1); }
+  output { animation: pop .25s cubic-bezier(.3, 1.8, .5, 1); }
+  .card-enter-active, .card-leave-active, .card-move { transition: transform .45s cubic-bezier(.3, 1.3, .5, 1), opacity .3s; }
+  .card-enter-from, .card-leave-to { opacity: 0; transform: translateY(-24px) scale(.96); }
+}
+@keyframes arrive { from { opacity: 0; transform: translateX(28px); } }
+@keyframes hop { 40% { transform: translateY(-16px) rotate(8deg); } }
+@keyframes pop { from { transform: scale(1.7); } }
 .name { line-height: 1.3; }
 .price, .none { font-size: 14px; color: var(--soft); }
 .add, .count { border-radius: var(--radius); background: var(--inset); }
@@ -126,5 +138,17 @@ footer { padding: 14px 24px 20px; border-top: 1px solid var(--line); }
   .panel { margin: 0; border-radius: 16px 16px 0 0; overflow: visible; }
   .scroll { overflow: visible; padding: 20px 16px; }
   footer { position: sticky; bottom: 0; padding: 10px 16px 14px; background: var(--panel); }
+}
+@media (max-width: 380px) { header { gap: 10px; padding: 0 10px 0 14px; } h1 { font-size: 18px; gap: 6px; } h1 svg { width: 24px; } }
+/* A phone on its side: the city on the left, the order on the right. */
+@media (max-width: 1000px) and (max-height: 520px) and (min-width: 560px) {
+  header { height: 48px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 44%); height: calc(100dvh - 48px); }
+  main > :first-child { height: auto; }
+  .panel { border-radius: 16px 0 0; overflow: hidden; }
+  .scroll { overflow-y: auto; padding: 14px; gap: 18px; }
+  footer { position: static; padding: 6px 14px 10px; }
+  .wallet { margin-bottom: 2px; }
+  .buy { min-height: 44px; padding-block: 8px; }
 }
 </style>
