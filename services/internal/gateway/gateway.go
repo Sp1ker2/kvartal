@@ -289,7 +289,8 @@ func (g *Gateway) ownOrder(r *http.Request, me uuid.UUID) (url string, err error
 	return url, nil
 }
 
+// same takes equally long for every wrong password of the right length. The
+// length is no secret: setup.sh makes all of them 32 characters long.
 func same(a, b string) bool {
-	x, y := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
-	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
