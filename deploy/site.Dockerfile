@@ -9,7 +9,9 @@ COPY web web
 COPY control control
 RUN (cd web && npm run build) & a=$!; (cd control && npm run build) & b=$!; wait $a && wait $b
 
-FROM nginx:1.29-alpine
+# Runs as a plain user, not as root.
+FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY deploy/headers.conf /etc/nginx/headers.conf
 COPY --from=build /src/web/dist /usr/share/nginx/html
 COPY --from=build /src/control/dist/control/browser /usr/share/nginx/html/control
