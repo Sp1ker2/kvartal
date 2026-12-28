@@ -69,15 +69,16 @@ test('the theme is shared, a phone fits, nothing is blocked by CSP', async ({ pa
 })
 
 test('every screen: nothing sticks out, the city and the buy button are both there', async ({ page }) => {
-  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1024, 768], [2560, 1440]] as const) {
-    await page.setViewportSize({ width, height })
-    for (const path of ['/', '/control/']) {
-      await page.goto(path)
+  // One visit for a page: every visit is a login, and logins are limited.
+  for (const path of ['/', '/control/']) {
+    await page.goto(path)
+    for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1024, 768], [2560, 1440]] as const) {
+      await page.setViewportSize({ width, height })
       await expect(page.getByRole('switch', { name: 'Тёмная тема' })).toBeInViewport({ ratio: 1 })
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} ${width}`).toBeLessThanOrEqual(width)
+      if (path !== '/') continue
+      await expect(page.locator('canvas').first()).toBeInViewport()
+      await expect(page.getByRole('button', { name: 'Добавьте что-нибудь в корзину' })).toBeInViewport({ ratio: 1 })
     }
-    await page.goto('/')
-    await expect(page.locator('canvas').first()).toBeInViewport()
-    await expect(page.getByRole('button', { name: 'Добавьте что-нибудь в корзину' })).toBeInViewport({ ratio: 1 })
   }
 })
