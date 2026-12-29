@@ -69,6 +69,23 @@ test('a lost courier hands the parcel over, a closed bridge is closed', async ({
   await expect(page.getByText('Деньги и товар сходятся')).toBeVisible({ timeout: 30_000 })
 })
 
+test('the steps of docs/guide.json work', async ({ page }) => {
+  await page.goto('')
+  await page.getByLabel('Куда везти').selectOption({ index: 5 })
+  await page.getByRole('button', { name: /^В корзину/ }).first().click()
+  await page.getByRole('button', { name: /^Заказать/ }).click()
+  await expect(page.getByText(/К лавке едет курьер/)).toBeVisible()
+  await page.getByRole('link', { name: 'Пульт' }).click()
+  await page.getByRole('button', { name: 'Войти без пароля' }).click()
+  await page.getByRole('button', { name: /Курьер пропал/ }).click()
+  await expect(page.getByText(/передан другому курьеру/).first()).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: /Ответы теряются/ }).click()
+  await expect(page.getByText('Идут платежи, скоро сойдётся')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Деньги и товар сходятся')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Закрыть рыбный мост' }).click()
+  await expect(page.getByText(/Рыбный мост закрыт/)).toBeVisible()
+})
+
 test('works inside a frame, and an unknown address opens the shop', async ({ page }) => {
   await page.goto('/frame')
   const frame = page.frameLocator('iframe')
