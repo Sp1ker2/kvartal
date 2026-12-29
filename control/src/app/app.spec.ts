@@ -18,11 +18,11 @@ describe('Proof', () => {
   };
   it('says when the sums agree', () => {
     const text = show(state('ok'));
-    expect(text).toContain('Деньги и товар сходятся');
+    expect(text).toContain('Гроші й товар сходяться');
     expect(text.match(/120\s₴/g)).toHaveLength(2);
   });
-  it('never calls a mismatch fine', () => expect(show(state('broken'))).toContain('Расхождение'));
-  it('does not promise anything before the first answer', () => expect(show(null)).toContain('Сверяем'));
+  it('never calls a mismatch fine', () => expect(show(state('broken'))).toContain('Розбіжність'));
+  it('does not promise anything before the first answer', () => expect(show(null)).toContain('Звіряємо'));
 });
 
 describe('Api and Login', () => {
@@ -39,7 +39,7 @@ describe('Api and Login', () => {
     f.componentInstance.enter(f.componentInstance.api.login('x'));
     TestBed.inject(HttpTestingController).expectOne('/api/control/login').flush(null, { status: 401, statusText: '' });
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('Неверный пароль');
+    expect(f.nativeElement.textContent).toContain('Неправильний пароль');
     expect(f.componentInstance.busy()).toBe(false);
   });
 });

@@ -41,7 +41,7 @@ export class Live {
       },
       order: (e) => {
         this.changed.next();
-        if (e.status === 'cancelled') this.tell({ text: `Заказ ${e.orderId.slice(0, 8)} отменён: ${reasonText[e.reason] ?? e.reason}`, kind: 'plain' });
+        if (e.status === 'cancelled') this.tell({ text: `Замовлення ${e.orderId.slice(0, 8)} скасовано: ${reasonText[e.reason] ?? e.reason}`, kind: 'plain' });
       },
       connected: () => {
         this.online.set(true);

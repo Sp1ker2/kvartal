@@ -17,19 +17,19 @@ interface Trouble {
   selector: 'app-trouble',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2>Сломайте что-нибудь</h2>
-    <p class="lead">Всё починится само. Следите за суммами.</p>
+    <h2>Зламайте щось</h2>
+    <p class="lead">Усе полагодиться саме. Стежте за сумами.</p>
     <ul>
       @for (t of troubles; track t.id) {
         <li>
           <button type="button" (click)="run(t)" [disabled]="left(t) > 0" [class.on]="left(t) > 0">
             <b>{{ t.title }}</b>
-            <span>{{ left(t) > 0 ? 'ещё ' + left(t) + ' с' : t.about }}</span>
+            <span>{{ left(t) > 0 ? 'ще ' + left(t) + ' с' : t.about }}</span>
           </button>
         </li>
       }
     </ul>
-    @if (failed()) { <p class="failed" role="alert">Не получилось. Повторите через несколько секунд.</p> }
+    @if (failed()) { <p class="failed" role="alert">Не вийшло. Повторіть за кілька секунд.</p> }
   `,
   styles: `
     .lead { color: var(--soft); font-size: 15px; margin: 2px 0 14px; }
@@ -54,11 +54,11 @@ export class TroublePanel {
   readonly failed = signal(false);
 
   readonly troubles: Trouble[] = [
-    { id: 'rush', title: 'Час пик', about: 'в 8 раз больше заказов', seconds: 30, start: () => this.api.rush(), news: 'Час пик: заказы посыпались' },
-    { id: 'break', title: 'Курьер пропал', about: 'с посылкой в сумке', seconds: 25, start: () => this.api.breakCourier() },
-    { id: 'refuse', title: 'Оплата не отвечает', about: 'заказы ждут и повторяют', seconds: 20, start: () => this.api.outage('refuse'), news: 'Служба платежей отключена' },
-    { id: 'lose_response', title: 'Ответы теряются', about: 'деньги ушли, но никто не узнал', seconds: 20, start: () => this.api.outage('lose_response'), news: 'Платежи проходят, но ответы теряются' },
-    ...this.bridges.map((b) => ({ id: `road${b.id}`, title: `Закрыть ${b.bridge!.toLowerCase()}`, about: 'курьеры поедут в объезд', seconds: 40, start: () => this.api.closeRoad(b.id) })),
+    { id: 'rush', title: 'Година пік', about: 'у 8 разів більше замовлень', seconds: 30, start: () => this.api.rush(), news: 'Година пік: замовлення посипалися' },
+    { id: 'break', title: 'Кур’єр зник', about: 'з посилкою в сумці', seconds: 25, start: () => this.api.breakCourier() },
+    { id: 'refuse', title: 'Оплата не відповідає', about: 'замовлення чекають і повторюють', seconds: 20, start: () => this.api.outage('refuse'), news: 'Службу платежів вимкнено' },
+    { id: 'lose_response', title: 'Відповіді губляться', about: 'гроші пішли, але ніхто не дізнався', seconds: 20, start: () => this.api.outage('lose_response'), news: 'Платежі проходять, але відповіді губляться' },
+    ...this.bridges.map((b) => ({ id: `road${b.id}`, title: `Закрити ${b.bridge!.toLowerCase()}`, about: 'кур’єри поїдуть в об’їзд', seconds: 40, start: () => this.api.closeRoad(b.id) })),
   ];
   private destroyed = takeUntilDestroyed();
 

@@ -6,7 +6,7 @@ import { of } from 'rxjs';
 import { Api, Order } from './api';
 import { city, Live } from './live';
 
-const shops: Record<number, string> = { 1: 'Пекарня «Корка»', 2: 'Овощи у дома', 3: 'Сырная лавка' };
+const shops: Record<number, string> = { 1: 'Пекарня «Скоринка»', 2: 'Овочі біля дому', 3: 'Сирна крамниця' };
 const addresses = new Map(city.houses.map((h) => [h.id, h.address]));
 
 @Component({
@@ -14,16 +14,16 @@ const addresses = new Map(city.houses.map((h) => [h.id, h.address]));
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2>Последние заказы</h2>
-    <div class="scroll" tabindex="0" role="region" aria-label="Таблица заказов">
+    <h2>Останні замовлення</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Таблиця замовлень">
       <table>
-        <thead><tr><th>Заказ</th><th>Откуда</th><th>Куда</th><th class="num">Сумма</th><th>Состояние</th></tr></thead>
+        <thead><tr><th>Замовлення</th><th>Звідки</th><th>Куди</th><th class="num">Сума</th><th>Стан</th></tr></thead>
         <tbody>
           @for (o of live.orders(); track o.id) {
             <tr [class.open]="o.id === selected()">
               <td><button type="button" [attr.aria-expanded]="o.id === selected()" (click)="toggle(o)">{{ o.id.slice(0, 8) }}</button></td>
               <td>{{ shops[o.shopId] }}</td>
-              <td>{{ addresses.get(o.address) ?? 'самовывоз' }}</td>
+              <td>{{ addresses.get(o.address) ?? 'самовивіз' }}</td>
               <td class="num">{{ uah(o.total) }}</td>
               <td><span [class]="o.status">{{ statusText[o.status] }}</span>@if (o.reason) {<span class="why">, {{ reasonText[o.reason] ?? o.reason }}</span>}</td>
             </tr>
@@ -39,7 +39,7 @@ const addresses = new Map(city.houses.map((h) => [h.id, h.address]));
               </tr>
             }
           } @empty {
-            <tr><td colspan="5">Заказов пока нет. Покупатели появятся через несколько секунд.</td></tr>
+            <tr><td colspan="5">Замовлень поки немає. Покупці з’являться за кілька секунд.</td></tr>
           }
         </tbody>
       </table>

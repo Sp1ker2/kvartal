@@ -10,17 +10,17 @@ import { Live } from './live';
     <h2 [class]="verdict().kind" role="status">{{ verdict().text }}</h2>
     <table>
       <thead>
-        <tr><th scope="col"><span class="sr">Что сверяем</span></th><th scope="col">Служба заказов</th><th scope="col">Служба платежей</th></tr>
+        <tr><th scope="col"><span class="sr">Що звіряємо</span></th><th scope="col">Служба замовлень</th><th scope="col">Служба платежів</th></tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Удержано до доставки</th><td>{{ sum(s()?.stock?.heldTotal) }}</td><td>{{ sum(s()?.money?.escrow) }}</td></tr>
-        <tr><th scope="row">За доставленные заказы</th><td>{{ sum(s()?.stock?.settledTotal) }}</td><td>{{ sum(s()?.money?.settled) }}</td></tr>
+        <tr><th scope="row">Утримано до доставки</th><td>{{ sum(s()?.stock?.heldTotal) }}</td><td>{{ sum(s()?.money?.escrow) }}</td></tr>
+        <tr><th scope="row">За доставлені замовлення</th><td>{{ sum(s()?.stock?.settledTotal) }}</td><td>{{ sum(s()?.money?.settled) }}</td></tr>
       </tbody>
     </table>
     <ul>
-      <li>Сумма всех счетов: <b>{{ sum(s()?.money?.totalBalance) }}</b></li>
-      <li>Ошибок в остатках товара: <b>{{ s()?.stock?.wrongProducts ?? '…' }}</b></li>
-      <li>Наша комиссия: <b>{{ sum(s()?.money?.revenue) }}</b></li>
+      <li>Сума всіх рахунків: <b>{{ sum(s()?.money?.totalBalance) }}</b></li>
+      <li>Помилок у залишках товару: <b>{{ s()?.stock?.wrongProducts ?? '…' }}</b></li>
+      <li>Наша комісія: <b>{{ sum(s()?.money?.revenue) }}</b></li>
     </ul>
   `,
   styles: `
@@ -43,11 +43,11 @@ export class Proof {
   readonly sum = (v: number | undefined) => (v === undefined ? '…' : uah(v));
   readonly verdict = computed(() => {
     switch (this.s()?.verdict) {
-      case 'ok': return { kind: 'good', text: 'Деньги и товар сходятся' };
-      case 'moving': return { kind: 'wait', text: 'Идут платежи, скоро сойдётся' };
-      case 'broken': return { kind: 'bad', text: 'Расхождение! Нужно разбираться' };
-      case 'unknown': return { kind: 'wait', text: 'Одна из служб не отвечает' };
-      default: return { kind: 'wait', text: 'Сверяем…' };
+      case 'ok': return { kind: 'good', text: 'Гроші й товар сходяться' };
+      case 'moving': return { kind: 'wait', text: 'Тривають платежі, скоро зійдеться' };
+      case 'broken': return { kind: 'bad', text: 'Розбіжність! Треба розбиратися' };
+      case 'unknown': return { kind: 'wait', text: 'Одна зі служб не відповідає' };
+      default: return { kind: 'wait', text: 'Звіряємо…' };
     }
   });
 }

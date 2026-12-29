@@ -10,15 +10,15 @@ import { Api } from './api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel">
-      <h2>Пульт управления городом</h2>
-      <p>Отключите оплату, закройте мост, потеряйте курьера и проверьте, что деньги всё равно сойдутся.</p>
-      <button type="button" class="button" [disabled]="busy()" (click)="enter(api.demo())">Войти без пароля</button>
+      <h2>Пульт керування містом</h2>
+      <p>Вимкніть оплату, закрийте міст, загубіть кур’єра й перевірте, що гроші все одно зійдуться.</p>
+      <button type="button" class="button" [disabled]="busy()" (click)="enter(api.demo())">Увійти без пароля</button>
       <details>
-        <summary>Войти с паролем</summary>
+        <summary>Увійти з паролем</summary>
         <form (ngSubmit)="enter(api.login(password))">
           <label for="password">Пароль оператора</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required [(ngModel)]="password" />
-          <button class="button" [disabled]="busy()">Войти</button>
+          <button class="button" [disabled]="busy()">Увійти</button>
         </form>
       </details>
       @if (problem()) { <p class="problem" role="alert">{{ problem() }}</p> }
@@ -51,7 +51,7 @@ export class Login {
       error: (e: HttpErrorResponse) => {
         this.busy.set(false);
         this.problem.set(
-          e.status === 401 ? 'Неверный пароль.' : e.status === 403 ? 'Вход без пароля отключён. Войдите с паролем.' : 'Сервер не отвечает. Повторите через несколько секунд.',
+          e.status === 401 ? 'Неправильний пароль.' : e.status === 403 ? 'Вхід без пароля вимкнено. Увійдіть із паролем.' : 'Сервер не відповідає. Повторіть за кілька секунд.',
         );
       },
     });

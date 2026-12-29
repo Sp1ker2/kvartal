@@ -21,7 +21,7 @@ import { Login } from './login';
       @switch (api.loggedIn()) {
         @case (true) { <app-board [dark]="dark()" /> }
         @case (false) { <app-login /> }
-        @default { <p class="wait">Соединяемся…</p> }
+        @default { <p class="wait">З’єднуємося…</p> }
       }
     </main>
   `,

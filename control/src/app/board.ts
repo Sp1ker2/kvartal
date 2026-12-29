@@ -22,12 +22,12 @@ import { TroublePanel } from './trouble';
     <div class="side">
       <app-trouble class="panel" />
       <section class="panel news">
-        <h2>Что происходит</h2>
-        @if (!live.online()) { <p class="soft">Связь потеряна, соединяемся…</p> }
+        <h2>Що відбувається</h2>
+        @if (!live.online()) { <p class="soft">Зв’язок втрачено, з’єднуємося…</p> }
         <ul aria-live="polite">
           @for (n of live.news(); track n.id) {
             <li [class]="n.kind"><time>{{ n.at | date: 'HH:mm:ss' }}</time>{{ n.text }}</li>
-          } @empty { <li class="soft">Пока всё спокойно.</li> }
+          } @empty { <li class="soft">Поки що все спокійно.</li> }
         </ul>
       </section>
     </div>
@@ -65,12 +65,12 @@ export class Board {
     const d = this.live.state()?.delivery;
     if (!d) return [];
     return [
-      { name: 'Курьеров на связи', value: `${d.couriers} из ${d.couriers + d.lost}` },
-      { name: 'Ждут курьера', value: `${d.waiting}` },
-      { name: 'Доставлено за 10 минут', value: `${d.delivered}` },
-      { name: 'Из них по пути с другим заказом', value: `${d.joined}` },
-      { name: 'Обычно от оплаты до двери', value: `${Math.round(d.medianSeconds)} с` },
-      { name: 'Передано другому курьеру', value: `${d.handovers}` },
+      { name: 'Кур’єрів на зв’язку', value: `${d.couriers} із ${d.couriers + d.lost}` },
+      { name: 'Чекають на кур’єра', value: `${d.waiting}` },
+      { name: 'Доставлено за 10 хвилин', value: `${d.delivered}` },
+      { name: 'З них дорогою з іншим замовленням', value: `${d.joined}` },
+      { name: 'Зазвичай від оплати до дверей', value: `${Math.round(d.medianSeconds)} с` },
+      { name: 'Передано іншому кур’єру', value: `${d.handovers}` },
     ];
   });
 }

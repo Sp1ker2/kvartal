@@ -5,7 +5,7 @@ import { city, Live } from './live';
 @Component({
   selector: 'app-city-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<canvas #canvas role="img" aria-label="Карта города с курьерами"></canvas>`,
+  template: `<canvas #canvas role="img" aria-label="Карта міста з кур’єрами"></canvas>`,
   styles: `
     :host { display: block; min-width: 0; }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
