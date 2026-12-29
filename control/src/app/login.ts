@@ -25,7 +25,7 @@ import { Api } from './api';
     </section>
   `,
   styles: `
-    :host { display: grid; place-items: center; min-height: calc(100dvh - 120px); padding: 16px; }
+    :host { display: grid; place-items: center; min-height: calc(100dvh - 120px - var(--note, 0px)); padding: 16px; }
     .panel { max-width: 440px; padding: 32px; }
     h2 { font-size: 26px; }
     p { margin: 10px 0 22px; color: var(--soft); }

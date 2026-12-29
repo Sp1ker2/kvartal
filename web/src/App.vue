@@ -8,6 +8,7 @@ import Goods from './components/Goods.vue'
 import OrderCard from './components/OrderCard.vue'
 import { city, houseById, useStore } from './store'
 
+const base = import.meta.env.BASE_URL
 const store = useStore()
 const dark = ref(isDark())
 onSystemTheme((on) => (dark.value = on))
@@ -24,7 +25,7 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
   <header>
     <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 10 16 17 3 10z" fill="#ff7d55" /><path d="M3 10v11l13 8V17z" fill="#d8432a" /><path d="M29 10v11l-13 8V17z" fill="#8f2716" /></svg>Квартал</h1>
     <p class="about">Живой город, учебные деньги</p>
-    <a href="/control/">Пульт</a>
+    <a :href="`${base}control/`">Пульт</a>
     <a href="https://github.com/Sp1ker2/kvartal">Код</a>
     <HouseSwitch :dark="dark" @toggle="dark = toggleTheme()" />
   </header>
@@ -94,7 +95,7 @@ h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight
 h1 svg { width: 30px; }
 .about { flex: 1; color: var(--soft); }
 header a { color: var(--ink); text-underline-offset: 4px; padding: 10px 0; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: calc(100dvh - 64px); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: calc(100dvh - 64px - var(--note, 0px)); }
 .panel { display: flex; flex-direction: column; min-height: 0; margin: 0 16px 16px 0; border-radius: 16px; background: var(--panel); overflow: hidden; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; display: grid; gap: 28px; align-content: start; }
 .orders { display: grid; gap: 12px; }
@@ -143,7 +144,7 @@ footer { padding: 14px 24px 20px; border-top: 1px solid var(--line); }
 /* A phone on its side: the city on the left, the order on the right. */
 @media (max-width: 1000px) and (max-height: 520px) and (min-width: 560px) {
   header { height: 48px; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 44%); height: calc(100dvh - 48px); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 44%); height: calc(100dvh - 48px - var(--note, 0px)); }
   main > :first-child { height: auto; }
   .panel { border-radius: 16px 0 0; overflow: hidden; }
   .scroll { overflow-y: auto; padding: 14px; gap: 18px; }

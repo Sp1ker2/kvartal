@@ -13,7 +13,7 @@ import { Login } from './login';
   template: `
     <header>
       <h1><img src="favicon.svg" alt="" width="30" height="30" />Квартал, пульт</h1>
-      <a href="/">Сайт</a>
+      <a href="..">Сайт</a>
       <a href="https://github.com/Sp1ker2/kvartal">Код</a>
       <app-house-switch [dark]="dark()" (toggled)="toggle()" />
     </header>
