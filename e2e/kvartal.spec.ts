@@ -21,6 +21,8 @@ test('an order travels from the shop to the door', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Прошлые заказы' }).getByText(/^Доставлен:/)).toBeVisible({ timeout: 80_000 })
   await page.reload()
   await expect(page.getByText(/^Доставлен:/)).toBeVisible()
+  await page.getByRole('button', { name: 'Повторить' }).click()
+  await expect(page.getByRole('button', { name: /^Заказать за 150/ })).toBeEnabled()
 })
 
 test('an order survives a payment outage and the sums agree', async ({ page, context }) => {
