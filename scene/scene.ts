@@ -455,12 +455,12 @@ export class CityScene {
 
     for (const shop of this.city.shops) {
       const queue = this.snapshot.waiting.filter((w) => w.node === shop.node).length
-      if (queue) this.label(shop.x + shop.w / 2, shop.y + shop.d / 2, shop.h + 0.95, `ждут ${queue}`, this.pal.ink, this.pal.paper)
+      if (queue) this.label(shop.x + shop.w / 2, shop.y + shop.d / 2, shop.h + 0.95, `чекають ${queue}`, this.pal.ink, this.pal.paper)
     }
     const home = this.focus.house ? this.houses.get(this.focus.house) : undefined
     if (home) this.drawPin(home, now)
     for (const r of riders) {
-      if (r.info.state === 'lost') this.label(r.x, r.y, 1.25, `${r.info.name}: нет связи`, '#ffffff', '#5b6668')
+      if (r.info.state === 'lost') this.label(r.x, r.y, 1.25, `${r.info.name}: немає зв’язку`, '#ffffff', '#5b6668')
       else if (own(r).length) this.label(r.x, r.y, 1.25, r.info.name, '#ffffff', this.pal.lit ? '#b8482b' : this.pal.accent)
     }
   }
