@@ -5,6 +5,7 @@ let opened: Promise<IDBDatabase | null> | undefined
 const database = () =>
   (opened ??= new Promise((done) => {
     try {
+      indexedDB.deleteDatabase('kvartal-1') // the save of the previous version
       const request = indexedDB.open(CHANNEL)
       request.onupgradeneeded = () => request.result.createObjectStore('city')
       request.onsuccess = () => done(request.result)
