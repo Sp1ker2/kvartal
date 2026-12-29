@@ -104,6 +104,22 @@ export const useStore = defineStore('kvartal', () => {
       loadProducts(shopId.value).catch(() => {})
     })
 
+  /** Fills the cart as it was. Prices and stock are of today, so the person sees them before paying. */
+  const repeat = (o: Order) =>
+    run(async () => {
+      await loadProducts(o.shopId)
+      shopId.value = o.shopId
+      cart.value = {}
+      house.value = o.address
+      const missing: string[] = []
+      for (const i of o.items) {
+        const p = goods.value.find((g) => g.id === i.productId)
+        if (p) setQuantity(p, i.quantity)
+        if ((cart.value[i.productId] ?? 0) < i.quantity) missing.push(i.name)
+      }
+      if (missing.length) problem.value = `Сейчас не хватает: ${missing.join(', ')}. Остальное в корзине.`
+    })
+
   const cancel = (id: string) => run(async () => void (await api.cancel(id), await refresh()))
   const topUp = () => run(async () => void (balance.value = (await api.topUp(crypto.randomUUID())).balance))
 
@@ -133,5 +149,5 @@ export const useStore = defineStore('kvartal', () => {
   }
 
   return { shops, goods, shopId, cart, house, balance, orders, active, snapshot, online, busy, problem, lines, total,
-    courierOf, choose, setQuantity, buy, cancel, topUp, start, refresh }
+    courierOf, choose, setQuantity, buy, repeat, cancel, topUp, start, refresh }
 })

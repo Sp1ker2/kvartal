@@ -51,3 +51,18 @@ test('a shortage corrects the cart', async () => {
   expect(store.cart).toEqual({ 101: 1 })
   expect(store.busy).toBe(false)
 })
+
+test('an old order is repeated with the stock of today', async () => {
+  const store = await ready()
+  const old = { id: 'x', shopId: 3, address: 9, total: 1, status: 'completed' as const, reason: '', createdAt: '', items: [
+    { productId: 101, name: 'Хлеб', price: 100, quantity: 2 },
+    { productId: 102, name: 'Сыр', price: 100, quantity: 4 },
+    { productId: 103, name: 'Мёд', price: 100, quantity: 1 }, // is not sold any more
+  ] }
+  answer = () => [200, [product, { ...product, id: 102, name: 'Сыр', available: 1 }]]
+  await store.repeat(old)
+  expect([store.shopId, store.house, store.cart]).toEqual([3, 9, { 101: 2, 102: 1 }])
+  expect(store.total).toBe(72000)
+  expect(store.problem).toContain('Сыр, Мёд')
+  expect(requests.map((r) => r.method)).toEqual(['GET']) // nothing is bought yet
+})
