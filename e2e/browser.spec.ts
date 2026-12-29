@@ -74,18 +74,21 @@ test('a lost courier hands the parcel over, a closed bridge is closed', async ({
 })
 
 test('in a rush a courier takes several orders, and the buyer is told about it', async ({ page, context }) => {
+  test.setTimeout(150_000)
   await openControl(page)
-  await page.getByRole('button', { name: 'Година пік' }).click()
-  await page.waitForTimeout(8000) // until nobody is free
+  const rush = page.getByRole('button', { name: 'Година пік' })
+  await rush.click()
   const shop = await context.newPage()
   await shop.goto('')
   await shop.getByLabel('Куди везти').selectOption({ index: 5 })
-  for (let i = 0; i < 3; i++) {
+  // While somebody is free, he takes the order alone. So orders go on until everybody is busy.
+  await expect(async () => {
+    if (await rush.isEnabled()) await rush.click()
     await shop.getByRole('button', { name: /^До кошика/ }).first().click()
     await shop.getByRole('button', { name: /^Замовити/ }).click()
     await expect(shop.getByRole('button', { name: 'Додайте щось до кошика' })).toBeVisible()
-  }
-  await expect(shop.getByText(/буде за \d+ с\. Дорогою завезе ще/).first()).toBeVisible({ timeout: 30_000 })
+    await expect(shop.getByText(/буде за \d+ с\. Дорогою завезе ще/).first()).toBeVisible({ timeout: 6000 })
+  }).toPass({ timeout: 100_000 })
   await expect(page.getByText(/З них дорогою з іншим замовленням\s*[1-9]/)).toBeVisible({ timeout: 30_000 })
 })
 
