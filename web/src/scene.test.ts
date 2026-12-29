@@ -17,7 +17,7 @@ test('position along the way', () => {
 })
 
 test('a rider glides between reports and jumps after a long pause', () => {
-  const info = { id: 1, name: 'Аня', state: 'free' as const, x: 0, y: 0 }
+  const info = { id: 1, name: 'Оленка', state: 'free' as const, x: 0, y: 0 }
   const rider = new Rider(info)
   rider.report({ ...info, x: 1 }, 0)
   rider.move(500, 1000)

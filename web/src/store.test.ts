@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { useStore } from './store'
 
-const product = { id: 101, name: 'Хлеб', price: 24000, available: 5 }
+const product = { id: 101, name: 'Хліб', price: 24000, available: 5 }
 let requests: { path: string; method: string; key: string | null }[]
 let answer: (path: string, method: string) => [number, unknown]
 
@@ -35,7 +35,7 @@ test('a repeated purchase uses the same key, a changed one does not', async () =
   answer = () => [502, { error: { code: 'unavailable' } }]
   await store.buy()
   await store.buy()
-  expect(store.problem).toContain('не отвечает')
+  expect(store.problem).toContain('не відповідає')
   store.setQuantity(product, 3)
   await nextTick()
   await store.buy()
@@ -55,14 +55,14 @@ test('a shortage corrects the cart', async () => {
 test('an old order is repeated with the stock of today', async () => {
   const store = await ready()
   const old = { id: 'x', shopId: 3, address: 9, total: 1, status: 'completed' as const, reason: '', createdAt: '', items: [
-    { productId: 101, name: 'Хлеб', price: 100, quantity: 2 },
-    { productId: 102, name: 'Сыр', price: 100, quantity: 4 },
-    { productId: 103, name: 'Мёд', price: 100, quantity: 1 }, // is not sold any more
+    { productId: 101, name: 'Хліб', price: 100, quantity: 2 },
+    { productId: 102, name: 'Сир', price: 100, quantity: 4 },
+    { productId: 103, name: 'Мед', price: 100, quantity: 1 }, // is not sold any more
   ] }
-  answer = () => [200, [product, { ...product, id: 102, name: 'Сыр', available: 1 }]]
+  answer = () => [200, [product, { ...product, id: 102, name: 'Сир', available: 1 }]]
   await store.repeat(old)
   expect([store.shopId, store.house, store.cart]).toEqual([3, 9, { 101: 2, 102: 1 }])
   expect(store.total).toBe(72000)
-  expect(store.problem).toContain('Сыр, Мёд')
+  expect(store.problem).toContain('Сир, Мед')
   expect(requests.map((r) => r.method)).toEqual(['GET']) // nothing is bought yet
 })

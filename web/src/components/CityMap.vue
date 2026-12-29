@@ -39,16 +39,16 @@ onBeforeUnmount(() => scene?.destroy())
 
 <template>
   <div class="map">
-    <canvas ref="canvas" role="img" aria-label="Карта города. Дом можно выбрать и в списке адресов."
+    <canvas ref="canvas" role="img" aria-label="Карта міста. Будинок можна вибрати й у списку адрес."
       :class="{ pointing: tip }"></canvas>
     <div v-if="tip" class="tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">{{ tip.house.address }}</div>
     <p class="riding" aria-live="off">
-      <template v-if="!store.online">Связь потеряна, соединяемся…</template>
-      <template v-else-if="store.snapshot">В пути {{ riding }} из {{ store.snapshot.couriers.length }} курьеров</template>
+      <template v-if="!store.online">Зв’язок втрачено, з’єднуємося…</template>
+      <template v-else-if="store.snapshot">У дорозі {{ riding }} із {{ store.snapshot.couriers.length }} кур’єрів</template>
     </p>
     <div class="zoom">
-      <button type="button" aria-label="Приблизить" @click="zoom(1.4)">+</button>
-      <button type="button" aria-label="Отдалить" @click="zoom(1 / 1.4)">−</button>
+      <button type="button" aria-label="Наблизити" @click="zoom(1.4)">+</button>
+      <button type="button" aria-label="Віддалити" @click="zoom(1 / 1.4)">−</button>
     </div>
   </div>
 </template>

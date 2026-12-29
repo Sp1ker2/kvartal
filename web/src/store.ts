@@ -9,13 +9,13 @@ export const city = cityData as unknown as City
 export const houseById = new Map(city.houses.map((h) => [h.id, h]))
 
 const messages: Record<string, string> = {
-  offline: 'Нет связи с сервером. Проверьте интернет и повторите.',
-  out_of_stock: 'Часть товаров только что раскупили. Мы поправили корзину, проверьте её.',
-  unavailable: 'Один из сервисов не отвечает. Повторите через несколько секунд.',
-  wrong_status: 'Курьер уже забрал заказ, отменить нельзя.',
+  offline: 'Немає зв’язку із сервером. Перевірте інтернет і повторіть.',
+  out_of_stock: 'Частину товарів щойно розкупили. Ми поправили кошик, перевірте його.',
+  unavailable: 'Один із сервісів не відповідає. Повторіть за кілька секунд.',
+  wrong_status: 'Кур’єр уже забрав замовлення, скасувати не можна.',
 }
 export const explain = (e: unknown) =>
-  (e instanceof ApiError && messages[e.code]) || 'Не получилось. Повторите ещё раз.'
+  (e instanceof ApiError && messages[e.code]) || 'Не вийшло. Спробуйте ще раз.'
 
 const finished = new Set(['delivered', 'completed', 'cancelled'])
 
@@ -124,7 +124,7 @@ export const useStore = defineStore('kvartal', () => {
         if (p) setQuantity(p, i.quantity)
         if ((cart.value[i.productId] ?? 0) < i.quantity) missing.push(i.name)
       }
-      if (missing.length) problem.value = `Сейчас не хватает: ${missing.join(', ')}. Остальное в корзине.`
+      if (missing.length) problem.value = `Зараз бракує: ${missing.join(', ')}. Решта в кошику.`
     })
 
   const cancel = (id: string) => run(async () => void (await api.cancel(id), await refresh()))

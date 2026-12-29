@@ -5,7 +5,7 @@ defineEmits<{ toggle: [] }>()
 
 <template>
   <!-- At night the windows of the house light up one after another. -->
-  <button type="button" role="switch" aria-label="Тёмная тема" title="Тёмная тема" :aria-checked="dark" @click="$emit('toggle')">
+  <button type="button" role="switch" aria-label="Темна тема" title="Темна тема" :aria-checked="dark" @click="$emit('toggle')">
     <svg viewBox="0 0 40 40" aria-hidden="true">
       <circle class="moon" cx="32" cy="8" r="4" />
       <path class="left" d="M7 16l13 7v14L7 30z" /><path class="right" d="M33 16l-13 7v14l13-7z" /><path class="roof" d="M20 5l15 10-15 9L5 15z" />

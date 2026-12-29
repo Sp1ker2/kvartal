@@ -14,17 +14,17 @@ const dark = ref(isDark())
 onSystemTheme((on) => (dark.value = on))
 onMounted(store.start)
 
-const addresses = [...city.houses].sort((a, b) => a.address.localeCompare(b.address, 'ru', { numeric: true }))
+const addresses = [...city.houses].sort((a, b) => a.address.localeCompare(b.address, 'uk', { numeric: true }))
 const short = computed(() => store.balance !== null && store.total > store.balance)
 const recent = computed(() => store.orders.filter((o) => !store.active.includes(o)).slice(0, 3))
 const canBuy = computed(() => store.lines.length > 0 && store.house !== null && !short.value && !store.busy)
-const hint = computed(() => (!store.lines.length ? 'Добавьте что-нибудь в корзину' : !store.house ? 'Выберите дом на карте' : `Заказать за ${uah(store.total)}`))
+const hint = computed(() => (!store.lines.length ? 'Додайте щось до кошика' : !store.house ? 'Виберіть будинок на карті' : `Замовити за ${uah(store.total)}`))
 </script>
 
 <template>
   <header>
     <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 10 16 17 3 10z" fill="#ff7d55" /><path d="M3 10v11l13 8V17z" fill="#d8432a" /><path d="M29 10v11l-13 8V17z" fill="#8f2716" /></svg>Квартал</h1>
-    <p class="about">Живой город, учебные деньги</p>
+    <p class="about">Живе місто, навчальні гроші</p>
     <a :href="`${base}control/`">Пульт</a>
     <a href="https://github.com/Sp1ker2/kvartal">Код</a>
     <HouseSwitch :dark="dark" @toggle="dark = toggleTheme()" />
@@ -35,21 +35,21 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
 
     <div class="panel">
       <div class="scroll">
-        <section v-if="store.active.length" class="orders" aria-label="Мои заказы">
+        <section v-if="store.active.length" class="orders" aria-label="Мої замовлення">
           <TransitionGroup name="card"><OrderCard v-for="o in store.active" :key="o.id" :order="o" /></TransitionGroup>
         </section>
 
         <section>
-          <label for="address"><h2>Куда везти</h2></label>
+          <label for="address"><h2>Куди везти</h2></label>
           <select id="address" v-model="store.house">
-            <option :value="null" disabled>Нажмите на дом или выберите адрес</option>
+            <option :value="null" disabled>Натисніть на будинок або виберіть адресу</option>
             <option v-for="h in addresses" :key="h.id" :value="h.id">{{ h.address }}</option>
           </select>
         </section>
 
         <section>
-          <h2>Что привезти</h2>
-          <div class="shops" role="group" aria-label="Лавки">
+          <h2>Що привезти</h2>
+          <div class="shops" role="group" aria-label="Крамниці">
             <button v-for="s in store.shops" :key="s.id" type="button" :aria-pressed="s.id === store.shopId" @click="store.choose(s.id)">{{ s.name }}</button>
           </div>
           <ul :key="store.shopId ?? 0" class="goods">
@@ -57,21 +57,21 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
               <Goods :id="p.id" />
               <div class="name">
                 <p>{{ p.name }}</p>
-                <p class="price">{{ uah(p.price) }}<span v-if="p.available > 0 && p.available < 10"> · осталось {{ p.available }}</span></p>
+                <p class="price">{{ uah(p.price) }}<span v-if="p.available > 0 && p.available < 10"> · залишилося {{ p.available }}</span></p>
               </div>
-              <span v-if="p.available < 1 && !store.cart[p.id]" class="none">Раскупили</span>
+              <span v-if="p.available < 1 && !store.cart[p.id]" class="none">Розкупили</span>
               <div v-else-if="store.cart[p.id]" class="count">
-                <button type="button" :aria-label="`Убрать: ${p.name}`" @click="store.setQuantity(p, store.cart[p.id]! - 1)">−</button>
+                <button type="button" :aria-label="`Прибрати: ${p.name}`" @click="store.setQuantity(p, store.cart[p.id]! - 1)">−</button>
                 <output :key="store.cart[p.id]">{{ store.cart[p.id] }}</output>
-                <button type="button" :aria-label="`Ещё: ${p.name}`" :disabled="store.cart[p.id]! >= Math.min(p.available, 20)" @click="store.setQuantity(p, store.cart[p.id]! + 1)">+</button>
+                <button type="button" :aria-label="`Ще: ${p.name}`" :disabled="store.cart[p.id]! >= Math.min(p.available, 20)" @click="store.setQuantity(p, store.cart[p.id]! + 1)">+</button>
               </div>
-              <button v-else type="button" class="add" :aria-label="`В корзину: ${p.name}`" @click="store.setQuantity(p, 1)">В корзину</button>
+              <button v-else type="button" class="add" :aria-label="`До кошика: ${p.name}`" @click="store.setQuantity(p, 1)">До кошика</button>
             </li>
           </ul>
         </section>
 
-        <section v-if="recent.length" class="orders" aria-label="Прошлые заказы">
-          <h2>Недавние заказы</h2>
+        <section v-if="recent.length" class="orders" aria-label="Минулі замовлення">
+          <h2>Недавні замовлення</h2>
           <OrderCard v-for="o in recent" :key="o.id" :order="o" />
         </section>
       </div>
@@ -79,11 +79,11 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
       <footer>
         <p v-if="store.problem" class="problem" role="alert">{{ store.problem }}</p>
         <p class="wallet">
-          <span>В кошельке {{ store.balance === null ? '…' : uah(store.balance) }}</span>
-          <button type="button" class="link" :disabled="store.busy" @click="store.topUp">{{ short ? 'Не хватает: добавить 3 000 ₴' : 'Добавить 3 000 ₴' }}</button>
+          <span>У гаманці {{ store.balance === null ? '…' : uah(store.balance) }}</span>
+          <button type="button" class="link" :disabled="store.busy" @click="store.topUp">{{ short ? 'Бракує: додати 3 000 ₴' : 'Додати 3 000 ₴' }}</button>
         </p>
         <button type="button" class="button buy" :disabled="!canBuy" @click="store.buy">{{ hint }}</button>
-        <p v-if="store.house && store.lines.length" class="to">Привезём: {{ houseById.get(store.house)?.address }}</p>
+        <p v-if="store.house && store.lines.length" class="to">Привеземо: {{ houseById.get(store.house)?.address }}</p>
       </footer>
     </div>
   </main>
