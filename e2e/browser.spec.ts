@@ -69,7 +69,24 @@ test('a lost courier hands the parcel over, a closed bridge is closed', async ({
   await expect(page.getByText('Деньги и товар сходятся')).toBeVisible({ timeout: 30_000 })
 })
 
+test('in a rush a courier takes several orders, and the buyer is told about it', async ({ page, context }) => {
+  await openControl(page)
+  await page.getByRole('button', { name: 'Час пик' }).click()
+  await page.waitForTimeout(8000) // until nobody is free
+  const shop = await context.newPage()
+  await shop.goto('')
+  await shop.getByLabel('Куда везти').selectOption({ index: 5 })
+  for (let i = 0; i < 3; i++) {
+    await shop.getByRole('button', { name: /^В корзину/ }).first().click()
+    await shop.getByRole('button', { name: /^Заказать/ }).click()
+    await expect(shop.getByRole('button', { name: 'Добавьте что-нибудь в корзину' })).toBeVisible()
+  }
+  await expect(shop.getByText(/будет через \d+ с\. По пути завезёт ещё/).first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Из них по пути с другим заказом\s*[1-9]/)).toBeVisible({ timeout: 30_000 })
+})
+
 test('the steps of docs/guide.json work', async ({ page }) => {
+  test.setTimeout(150_000)
   await page.goto('')
   await page.getByLabel('Куда везти').selectOption({ index: 5 })
   await page.getByRole('button', { name: /^В корзину/ }).first().click()
@@ -77,6 +94,8 @@ test('the steps of docs/guide.json work', async ({ page }) => {
   await expect(page.getByText(/К лавке едет курьер/)).toBeVisible()
   await page.getByRole('link', { name: 'Пульт' }).click()
   await page.getByRole('button', { name: 'Войти без пароля' }).click()
+  await page.getByRole('button', { name: 'Час пик' }).click()
+  await expect(page.getByText(/Из них по пути с другим заказом\s*[1-9]/)).toBeVisible({ timeout: 40_000 })
   await page.getByRole('button', { name: /Курьер пропал/ }).click()
   await expect(page.getByText(/передан другому курьеру/).first()).toBeVisible({ timeout: 20_000 })
   await page.getByRole('button', { name: /Ответы теряются/ }).click()
