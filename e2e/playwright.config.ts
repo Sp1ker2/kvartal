@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: '.',
+  testMatch: 'kvartal.spec.ts', // the browser version has its own config
   timeout: 90_000,
   expect: { timeout: 10_000 },
   workers: 1, // tests share one city and break it in different ways
