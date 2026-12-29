@@ -9,3 +9,4 @@ __pycache__/
 .angular
 test-results/
 playwright-report/
+pages/

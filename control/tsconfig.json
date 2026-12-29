@@ -17,7 +17,7 @@
     "resolveJsonModule": true,
     "noUncheckedIndexedAccess": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "paths": { "@scene/*": ["../scene/*"], "@city": ["../city/city.json"] }
+    "paths": { "@scene/*": ["../scene/*"], "@sim/*": ["../sim/*"], "@city": ["../city/city.json"] }
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,

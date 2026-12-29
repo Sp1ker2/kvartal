@@ -25,7 +25,8 @@
               }
             ],
             "styles": [
-              "../scene/tokens.css", "src/styles.css"
+              "../scene/tokens.css",
+              "src/styles.css"
             ],
             "baseHref": "/control/"
           },
@@ -57,6 +58,11 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "browser": {
+              "browser": "src/browser.ts",
+              "tsConfig": "tsconfig.browser.json",
+              "baseHref": "/kvartal/control/"
             }
           },
           "defaultConfiguration": "production"
