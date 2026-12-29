@@ -36,6 +36,7 @@ const news = computed(() => {
     <div class="foot">
       <span class="sum">{{ rub(order.total) }}</span>
       <button v-if="order.status === 'awaiting_payment' || order.status === 'paid'" class="link" type="button" :disabled="store.busy" @click="store.cancel(order.id)">Отменить заказ</button>
+      <button v-else-if="done || order.status === 'cancelled'" class="link" type="button" :disabled="store.busy" @click="store.repeat(order)">Повторить</button>
     </div>
   </article>
 </template>
