@@ -1,5 +1,5 @@
 import { along, Rider, wayBetween } from '@scene/motion'
-import { plural, rub } from '@scene/format'
+import { plural, uah } from '@scene/format'
 import { expect, test } from 'vitest'
 
 test('a turn goes through the corner', () => {
@@ -28,7 +28,7 @@ test('a rider glides between reports and jumps after a long pause', () => {
 })
 
 test('money and words', () => {
-  expect(rub(123450).replace(/\s/g, ' ')).toBe('1 234,50 ₽')
-  expect(rub(24000).replace(/\s/g, ' ')).toBe('240 ₽')
+  expect(uah(123450).replace(/\s/g, ' ')).toBe('1 234,50 ₴')
+  expect(uah(24000).replace(/\s/g, ' ')).toBe('240 ₴')
   expect([1, 3, 5, 11, 21, 112].map((n) => plural(n, 'а', 'б', 'в')).join('')).toBe('абввав')
 })

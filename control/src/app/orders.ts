@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, model } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { reasonText, rub, statusText } from '@scene/format';
+import { reasonText, uah, statusText } from '@scene/format';
 import { of } from 'rxjs';
 import { Api, Order } from './api';
 import { city, Live } from './live';
@@ -24,7 +24,7 @@ const addresses = new Map(city.houses.map((h) => [h.id, h.address]));
               <td><button type="button" [attr.aria-expanded]="o.id === selected()" (click)="toggle(o)">{{ o.id.slice(0, 8) }}</button></td>
               <td>{{ shops[o.shopId] }}</td>
               <td>{{ addresses.get(o.address) ?? 'самовывоз' }}</td>
-              <td class="num">{{ rub(o.total) }}</td>
+              <td class="num">{{ uah(o.total) }}</td>
               <td><span [class]="o.status">{{ statusText[o.status] }}</span>@if (o.reason) {<span class="why">, {{ reasonText[o.reason] ?? o.reason }}</span>}</td>
             </tr>
             @if (o.id === selected()) {
@@ -75,7 +75,7 @@ export class Orders {
   });
   readonly shops = shops;
   readonly addresses = addresses;
-  readonly rub = rub;
+  readonly uah = uah;
   readonly statusText = statusText;
   readonly reasonText = reasonText;
 

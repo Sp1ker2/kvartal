@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { rub } from '@scene/format'
+import { uah } from '@scene/format'
 import { isDark, onSystemTheme, toggleTheme } from '@scene/theme'
 import { computed, onMounted, ref } from 'vue'
 import CityMap from './components/CityMap.vue'
@@ -18,7 +18,7 @@ const addresses = [...city.houses].sort((a, b) => a.address.localeCompare(b.addr
 const short = computed(() => store.balance !== null && store.total > store.balance)
 const recent = computed(() => store.orders.filter((o) => !store.active.includes(o)).slice(0, 3))
 const canBuy = computed(() => store.lines.length > 0 && store.house !== null && !short.value && !store.busy)
-const hint = computed(() => (!store.lines.length ? 'Добавьте что-нибудь в корзину' : !store.house ? 'Выберите дом на карте' : `Заказать за ${rub(store.total)}`))
+const hint = computed(() => (!store.lines.length ? 'Добавьте что-нибудь в корзину' : !store.house ? 'Выберите дом на карте' : `Заказать за ${uah(store.total)}`))
 </script>
 
 <template>
@@ -57,7 +57,7 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
               <Goods :id="p.id" />
               <div class="name">
                 <p>{{ p.name }}</p>
-                <p class="price">{{ rub(p.price) }}<span v-if="p.available > 0 && p.available < 10"> · осталось {{ p.available }}</span></p>
+                <p class="price">{{ uah(p.price) }}<span v-if="p.available > 0 && p.available < 10"> · осталось {{ p.available }}</span></p>
               </div>
               <span v-if="p.available < 1 && !store.cart[p.id]" class="none">Раскупили</span>
               <div v-else-if="store.cart[p.id]" class="count">
@@ -79,8 +79,8 @@ const hint = computed(() => (!store.lines.length ? 'Добавьте что-ни
       <footer>
         <p v-if="store.problem" class="problem" role="alert">{{ store.problem }}</p>
         <p class="wallet">
-          <span>В кошельке {{ store.balance === null ? '…' : rub(store.balance) }}</span>
-          <button type="button" class="link" :disabled="store.busy" @click="store.topUp">{{ short ? 'Не хватает: добавить 3 000 ₽' : 'Добавить 3 000 ₽' }}</button>
+          <span>В кошельке {{ store.balance === null ? '…' : uah(store.balance) }}</span>
+          <button type="button" class="link" :disabled="store.busy" @click="store.topUp">{{ short ? 'Не хватает: добавить 3 000 ₴' : 'Добавить 3 000 ₴' }}</button>
         </p>
         <button type="button" class="button buy" :disabled="!canBuy" @click="store.buy">{{ hint }}</button>
         <p v-if="store.house && store.lines.length" class="to">Привезём: {{ houseById.get(store.house)?.address }}</p>

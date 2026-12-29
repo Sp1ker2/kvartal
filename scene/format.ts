@@ -1,7 +1,8 @@
 import type { OrderStatus } from './live'
 
-const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', trailingZeroDisplay: 'stripIfInteger' })
-export const rub = (kopecks: number) => money.format(kopecks / 100)
+// Browsers write the hryvnia in different ways, so the sign is ours.
+const money = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2, trailingZeroDisplay: 'stripIfInteger' })
+export const uah = (kopecks: number) => `${money.format(kopecks / 100)}\u00a0₴`
 
 /** plural(5, 'заказ', 'заказа', 'заказов') */
 export function plural(n: number, one: string, few: string, many: string): string {

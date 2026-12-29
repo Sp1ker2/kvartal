@@ -19,7 +19,7 @@ describe('Proof', () => {
   it('says when the sums agree', () => {
     const text = show(state('ok'));
     expect(text).toContain('Деньги и товар сходятся');
-    expect(text.match(/120\s₽/g)).toHaveLength(2);
+    expect(text.match(/120\s₴/g)).toHaveLength(2);
   });
   it('never calls a mismatch fine', () => expect(show(state('broken'))).toContain('Расхождение'));
   it('does not promise anything before the first answer', () => expect(show(null)).toContain('Сверяем'));

@@ -48,7 +48,7 @@ test('two tabs show one city, also after the first one is closed', async ({ page
   await expect(page.getByRole('button', { name: /Ответы теряются.*ещё/ })).toBeDisabled()
   await buy(shop)
   await expect(shop.getByText('Ждём ответа платёжной системы')).toBeVisible()
-  const row = page.getByRole('row').filter({ hasText: /150\s₽/ }).filter({ hasText: 'ждёт оплаты' })
+  const row = page.getByRole('row').filter({ hasText: /150\s₴/ }).filter({ hasText: 'ждёт оплаты' })
   await expect(row.first()).toBeVisible()
   await expect(shop.getByText(/Курьер|едет курьер/).first()).toBeVisible({ timeout: 45_000 })
   await expect(shop.getByText(/4.850/)).toBeVisible() // charged once, although the answers were lost

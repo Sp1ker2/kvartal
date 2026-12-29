@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { rub } from '@scene/format';
+import { uah } from '@scene/format';
 import { Live } from './live';
 
 /** Two databases that share no transaction, side by side. */
@@ -40,7 +40,7 @@ import { Live } from './live';
 })
 export class Proof {
   readonly s = inject(Live).state;
-  readonly sum = (v: number | undefined) => (v === undefined ? '…' : rub(v));
+  readonly sum = (v: number | undefined) => (v === undefined ? '…' : uah(v));
   readonly verdict = computed(() => {
     switch (this.s()?.verdict) {
       case 'ok': return { kind: 'good', text: 'Деньги и товар сходятся' };

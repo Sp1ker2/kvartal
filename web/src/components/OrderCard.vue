@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reasonText, rub } from '@scene/format'
+import { reasonText, uah } from '@scene/format'
 import { computed } from 'vue'
 import type { Order } from '../api'
 import { houseById, useStore } from '../store'
@@ -34,7 +34,7 @@ const news = computed(() => {
     </ol>
     <p class="what">{{ order.items.map((i) => (i.quantity > 1 ? `${i.name} × ${i.quantity}` : i.name)).join(', ') }}</p>
     <div class="foot">
-      <span class="sum">{{ rub(order.total) }}</span>
+      <span class="sum">{{ uah(order.total) }}</span>
       <button v-if="order.status === 'awaiting_payment' || order.status === 'paid'" class="link" type="button" :disabled="store.busy" @click="store.cancel(order.id)">Отменить заказ</button>
       <button v-else-if="done || order.status === 'cancelled'" class="link" type="button" :disabled="store.busy" @click="store.repeat(order)">Повторить</button>
     </div>
