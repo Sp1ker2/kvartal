@@ -8,13 +8,13 @@ const props = defineProps<{ order: Order }>()
 const store = useStore()
 const steps = ['Оплата', 'Курьер едет в лавку', 'Везёт вам', 'Доставлен']
 const at = computed(() => ({ awaiting_payment: 0, paid: 1, delivering: 2, delivered: 3, completed: 3, cancelling: -1, cancelled: -1 })[props.order.status])
-const courier = computed(() => store.courierOf(props.order))
+const ride = computed(() => store.rideOf(props.order))
 const waiting = computed(() => store.snapshot?.waiting.find((w) => w.order === props.order.id.slice(0, 8)))
 const done = computed(() => at.value === 3)
 
 const news = computed(() => {
   const o = props.order
-  const c = courier.value
+  const c = ride.value
   if (o.status === 'awaiting_payment') return 'Ждём ответа платёжной системы'
   if (o.status === 'cancelling') return 'Отменяем и возвращаем деньги'
   if (o.status === 'cancelled') return `Отменён: ${reasonText[o.reason] ?? 'не получилось оформить'}. Деньги не списаны или уже вернулись`
@@ -22,7 +22,8 @@ const news = computed(() => {
   if (waiting.value?.handovers) return 'Курьер пропал со связи. Посылку заберёт другой'
   if (!c) return 'Ищем свободного курьера'
   const eta = c.eta == null ? 'ищет объезд' : `будет через ${c.eta} с`
-  return o.status === 'paid' ? `К лавке едет курьер ${c.name}, у вас ${eta}` : `Курьер ${c.name} ${eta}`
+  const first = c.before === 0 ? '' : c.before === 1 ? '. По пути завезёт ещё один заказ' : `. По пути завезёт ещё ${c.before} заказа`
+  return (o.status === 'paid' ? `К лавке едет курьер ${c.name}, у вас ${eta}` : `Курьер ${c.name} ${eta}`) + first
 })
 </script>
 

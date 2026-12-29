@@ -68,6 +68,7 @@ export class Board {
       { name: 'Курьеров на связи', value: `${d.couriers} из ${d.couriers + d.lost}` },
       { name: 'Ждут курьера', value: `${d.waiting}` },
       { name: 'Доставлено за 10 минут', value: `${d.delivered}` },
+      { name: 'Из них по пути с другим заказом', value: `${d.joined}` },
       { name: 'Обычно от оплаты до двери', value: `${Math.round(d.medianSeconds)} с` },
       { name: 'Передано другому курьеру', value: `${d.handovers}` },
     ];

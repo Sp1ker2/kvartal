@@ -3,6 +3,7 @@ import cityData from '@city'
 import { expect, test } from 'vitest'
 import { CityServer, emptyCity, newCity } from '@sim/city'
 import { Fail, pick, type World } from '@sim/clock'
+import { join, plan, type Parcel } from '@sim/batch'
 import { Dispatch, match, Roads, type Streets } from '@sim/dispatch'
 import { Orders } from '@sim/orders'
 import { Payments, split } from '@sim/payments'
@@ -121,6 +122,63 @@ test('couriers and orders are matched together, and nobody waits forever', () =>
     expect(pairs).toHaveLength(cost.length)
     expect(pairs.reduce((sum, [c, o]) => sum + cost[c]![o]!, 0)).toBe(best(cost))
   }
+})
+
+test('several orders in one bag: the nearest door first, only on the way, nobody waits much longer', () => {
+  const line = (...points: number[]) => (a: number, b: number) => Math.abs(points[a]! - points[b]!)
+  const inBag = (order: string, house: number): Parcel => ({ order, pickup: null, house })
+  const at = (order: string, house: number) => ({ order, pickup: 1, house })
+  const time = line(0, 10, 30, 33, -20) // courier, shop, house, its neighbour, the other side
+  expect(plan(time, 0, [at('far', 3), at('near', 2)]).slice(2).map((s) => [s.order, s.at])).toEqual([['near', 30], ['far', 33]])
+  expect(plan(time, 0, [])).toEqual([])
+  const cut = (a: number, b: number) => (a !== b && [a, b].includes(2) ? Infinity : time(a, b))
+  expect(plan(cut, 0, [inBag('cut', 2), inBag('open', 3)]).map((s) => s.order)).toEqual(['open', 'cut'])
+
+  const busy = [{ id: 7, node: 0, bag: [at('a', 2)] }]
+  expect(join(time, busy, [at('b', 3)])).toEqual([[7, 'b']])
+  expect(join(time, busy, [at('b', 4)])).toEqual([])
+  expect(join(time, [{ id: 7, node: 0, bag: [] }], [at('b', 3)])).toEqual([])
+  expect(join(time, [{ id: 7, node: 2, bag: [inBag('a', 3)] }], [at('b', 2)])).toEqual([])
+  expect(join(time, busy, [at('b', 3), at('c', 3), at('d', 3)])).toHaveLength(2) // three places in a bag
+})
+
+test('one ride for two orders: a lost courier hands both over, a cancelled one does not stop the other', () => {
+  const w = world()
+  const orders = { pickUp: () => ({ status: 'delivering' }), deliver: () => ({ status: 'delivered' }) }
+  const d = new Dispatch(w, streets, orders as unknown as Orders)
+  const beat = (id: number, node: number) => d.heartbeat(id, `c${id}`, node, 0, 0)
+  const step = (id: number, node: number) => {
+    const task = beat(id, node)!
+    d[task.action](task.orderId, id, task.epoch)
+    return task
+  }
+  const paid = (n: number, version = 2, status: 'paid' | 'cancelling' = 'paid') => d.onOrder({ orderId: orderId(n), version, status, shopId: 1, address: 10 })
+  const [shop, house] = [streets.shops[0]!.node, streets.houses.find((h) => h.id === 10)!.node]
+  w.at += 60_000
+  beat(1, 0)
+  for (const n of [1, 2, 3, 4]) paid(n)
+  const shown = d.tick()
+  expect(shown.waiting).toHaveLength(1) // the bag is full
+  expect(shown.couriers[0]!.orders!.map((o) => o.before)).toEqual([0, 1, 2])
+  const carried = [...d.db.deliveries.values()].filter((x) => x.state === 'assigned').map((x) => x.orderId)
+  d.onOrder({ orderId: carried[0]!, version: 3, status: 'cancelling', shopId: 1, address: 10 })
+  const old = [step(1, shop), step(1, shop)]
+  expect(old.map((t) => [t.action, t.orderId])).toEqual([['pickup', carried[1]], ['pickup', carried[2]]])
+  beat(1, 50)
+  w.at += 7000
+  beat(2, 164)
+  d.tick()
+  for (const t of old) expect(() => d.deliver(t.orderId, 1, t.epoch)).toThrow('stale')
+  const done: string[] = []
+  for (let node = 164, task = beat(2, node); task; task = beat(2, node)) {
+    node = task.route.at(-1)!
+    done.push(step(2, node).action)
+    d.tick()
+  }
+  expect(done.filter((a) => a === 'deliver')).toHaveLength(3)
+  expect(d.stats()).toMatchObject({ delivered: 3, handovers: 2, active: 0, waiting: 0 })
+  expect(d.stats().joined).toBeGreaterThan(0)
+  expect(house).toBe(d.db.deliveries.get(carried[1]!)!.house)
 })
 
 test('a lost courier hands the parcel over and cannot deliver it later', () => {
@@ -254,6 +312,26 @@ test('a new city is busy from the first second', () => {
   expect(city.picture!.couriers.filter((c) => c.state !== 'free').length).toBeGreaterThan(0)
   expect(city.dispatch.stats().lost).toBe(0)
   expect(city.health().verdict).toBe('ok')
+})
+
+test('in a rush couriers take several orders at once, and every own order knows its place', () => {
+  const { city, run, call } = open()
+  city.watched()
+  run(20)
+  call('POST', '/control/demo')
+  call('POST', '/control/rush')
+  let most = 0
+  run(40, () => {
+    for (const c of city.picture?.couriers ?? []) {
+      const orders = c.orders ?? []
+      most = Math.max(most, orders.length)
+      expect(orders.map((o) => o.before)).toEqual(orders.map((_, i) => i))
+      for (const o of orders) expect(o.until).toBeLessThanOrEqual(c.route!.length)
+    }
+  })
+  expect(most).toBe(3)
+  run(60)
+  expect(city.dispatch.stats().joined).toBeGreaterThan(5)
 })
 
 test('a long life does not grow without end, and the sums stay', () => {

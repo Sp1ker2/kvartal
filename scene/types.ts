@@ -27,15 +27,22 @@ export interface House extends Box {
 }
 
 export type CourierState = 'free' | 'to_parcel' | 'to_customer' | 'lost'
+/** One of the orders of a courier, in the sequence of doors. */
+export interface Carried {
+  order: string // a short tag
+  picked: boolean
+  eta: number | null // seconds; null: the house is cut off
+  before: number // doors of other customers before this one
+  until: number // the first points of the route that lead to this door
+}
 export interface Courier {
   id: number
   name: string
   x: number
   y: number
   state: CourierState
-  order?: string
-  route?: number[]
-  eta?: number | null
+  route?: number[] // through all stops
+  orders?: Carried[]
 }
 
 /** What the dispatcher sends once a second. */

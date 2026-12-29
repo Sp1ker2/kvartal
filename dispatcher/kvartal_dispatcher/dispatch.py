@@ -4,6 +4,9 @@ dispatcher can stop at any moment and another one goes on.
     waiting -> assigned -> picked_up -> delivered
        ^          |            |
        +----------+------------+   the courier is lost
+
+A courier may carry several orders. Each of them lives on its own: it has its
+own epoch, and is cancelled or handed over without touching the others.
 """
 
 import json
@@ -17,13 +20,17 @@ import asyncpg
 import httpx
 import numpy as np
 
-from .assign import match
-from .city import City
+from .assign import CAPACITY, UNREACHABLE, Parcel, Stop, join, match, plan
+from .city import City, Roads
 
 log = logging.getLogger("dispatcher")
 
 LOST_AFTER = 6.0  # seconds without a signal
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
+
+
+ACTIVE = """SELECT order_id, epoch, state, pickup_node, house_node, courier_id, slot
+            FROM deliveries WHERE state IN ('assigned', 'picked_up')"""
 
 
 class Stale(Exception):
@@ -105,20 +112,17 @@ class Dispatch:
                 x,
                 y,
             )
-            task = await conn.fetchrow(
-                """SELECT order_id, epoch, state, CASE state WHEN 'assigned' THEN pickup_node ELSE house_node END AS goal
-                   FROM deliveries WHERE courier_id = $1 AND state IN ('assigned', 'picked_up')""",
-                courier_id,
-            )
-            if task is None:
+            rows = await conn.fetch(f"{ACTIVE} AND courier_id = $1 ORDER BY created_at, order_id", courier_id)
+            if not rows:
                 return None
             roads = await self._roads(conn)
-        # The route is new every time, so a closed bridge is avoided at once.
+        # The plan and the route are new every time, so a closed bridge is avoided at once.
+        stop = plan(roads.seconds, node, [parcel(r) for r in rows])[0]
         return {
-            "orderId": str(task["order_id"]),
-            "epoch": task["epoch"],
-            "action": "pickup" if task["state"] == "assigned" else "deliver",
-            "route": roads.route(node, task["goal"]) or [],
+            "orderId": str(stop.order),
+            "epoch": next(r["epoch"] for r in rows if r["order_id"] == stop.order),
+            "action": "pickup" if stop.pickup else "deliver",
+            "route": roads.route(node, stop.node) or [],
         }
 
     async def pickup(self, order_id: UUID, courier_id: int, epoch: int) -> None:
@@ -192,24 +196,44 @@ class Dispatch:
             log.warning("courier %s is lost, order %s goes to another one", row["id"], row["order_id"])
 
     async def _assign(self, conn: asyncpg.Connection) -> None:
-        couriers = await conn.fetch(
-            """SELECT id, node FROM couriers c WHERE NOT lost AND last_seen > now() - make_interval(secs => $1) AND NOT EXISTS
-               (SELECT 1 FROM deliveries WHERE courier_id = c.id AND state IN ('assigned', 'picked_up')) ORDER BY id""",
-            LOST_AFTER,
-        )
         waiting = await conn.fetch(
-            """SELECT order_id, pickup_node, extract(epoch FROM now() - created_at)::float AS age
-               FROM deliveries WHERE state = 'waiting' ORDER BY created_at LIMIT 300 FOR UPDATE"""
+            """SELECT order_id, pickup_node, house_node, extract(epoch FROM now() - created_at)::float AS age
+               FROM deliveries WHERE state = 'waiting' ORDER BY created_at, order_id LIMIT 300 FOR UPDATE"""
+        )
+        couriers = await conn.fetch(
+            "SELECT id, node FROM couriers WHERE NOT lost AND last_seen > now() - make_interval(secs => $1) ORDER BY id",
+            LOST_AFTER,
         )
         if not couriers or not waiting:
             return
+        bags = await self._bags(conn)
         roads = await self._roads(conn)
-        ride = roads.seconds[np.ix_([c["node"] for c in couriers], [w["pickup_node"] for w in waiting])]
-        pairs = match(ride, np.array([w["age"] for w in waiting]))
+        free = [c for c in couriers if c["id"] not in bags]
+        ride = roads.seconds[np.ix_([c["node"] for c in free], [w["pickup_node"] for w in waiting])]
+        busy = {c["id"]: (c["node"], [parcel(r) for r in bags.get(c["id"], [])]) for c in couriers}
+        slots = {c["id"]: set(range(1, CAPACITY + 1)) - {r["slot"] for r in bags.get(c["id"], [])} for c in couriers}
+        parcels = [Parcel(w["order_id"], w["pickup_node"], w["house_node"]) for w in waiting]
+        changes, given = [], set()
+        for c, o in match(ride, np.array([w["age"] for w in waiting])):
+            courier, p = free[c]["id"], parcels[o]
+            busy[courier][1].append(p)
+            given.add(p.order)
+            changes.append((p.order, courier, slots[courier].pop(), False))
+
+        # Nobody is free for the rest: maybe somebody rides the same way.
+        for courier, order in join(roads.seconds, busy, [p for p in parcels if p.order not in given]):
+            changes.append((order, courier, slots[courier].pop(), True))
         await conn.executemany(
-            "UPDATE deliveries SET state = 'assigned', courier_id = $2, epoch = epoch + 1 WHERE order_id = $1",
-            [(waiting[o]["order_id"], couriers[c]["id"]) for c, o in pairs],
+            "UPDATE deliveries SET state = 'assigned', courier_id = $2, slot = $3, joined = $4, epoch = epoch + 1 WHERE order_id = $1",
+            changes,
         )
+
+    @staticmethod
+    async def _bags(conn: asyncpg.Connection) -> dict[int, list[asyncpg.Record]]:
+        bags: dict[int, list[asyncpg.Record]] = {}
+        for row in await conn.fetch(f"{ACTIVE} ORDER BY created_at, order_id"):
+            bags.setdefault(row["courier_id"], []).append(row)
+        return bags
 
     async def _roads(self, conn: asyncpg.Connection):
         rows = await conn.fetch("SELECT edge_id FROM closed_roads WHERE until > now()")
@@ -218,29 +242,15 @@ class Dispatch:
     async def _snapshot(self, conn: asyncpg.Connection) -> dict:
         """What the maps show. It is public, so orders are cut to a short tag."""
         roads = await self._roads(conn)
-        rows = await conn.fetch(
-            """SELECT c.id, c.name, c.node, c.x, c.y, c.lost, d.order_id, d.state, d.pickup_node, d.house_node
-               FROM couriers c LEFT JOIN deliveries d ON d.courier_id = c.id AND d.state IN ('assigned', 'picked_up') ORDER BY c.id"""
-        )
+        bags = await self._bags(conn)
         couriers = []
-        for r in rows:
-            courier = {
-                "id": r["id"],
-                "name": r["name"],
-                "x": round(r["x"], 3),
-                "y": round(r["y"], 3),
-                "state": "lost" if r["lost"] else {None: "free", "assigned": "to_parcel", "picked_up": "to_customer"}[r["state"]],
-            }
-            if r["order_id"] and not r["lost"]:
-                goal = r["pickup_node"] if r["state"] == "assigned" else r["house_node"]
-                eta = roads.seconds[r["node"], goal]
-                if r["state"] == "assigned":
-                    eta += roads.seconds[r["pickup_node"], r["house_node"]]
-                courier |= {
-                    "order": tag(r["order_id"]),
-                    "route": roads.route(r["node"], goal) or [],
-                    "eta": round(float(eta)) if np.isfinite(eta) else None,
-                }
+        for c in await conn.fetch("SELECT id, name, node, x, y, lost FROM couriers ORDER BY id"):
+            courier = {"id": c["id"], "name": c["name"], "x": round(c["x"], 3), "y": round(c["y"], 3)}
+            stops = [] if c["lost"] else plan(roads.seconds, c["node"], [parcel(r) for r in bags.get(c["id"], [])])
+            if stops:
+                courier |= {"state": "to_parcel" if stops[0].pickup else "to_customer"} | way(roads, c["node"], stops)
+            else:
+                courier["state"] = "lost" if c["lost"] else "free"
             couriers.append(courier)
         waiting = await conn.fetch(
             "SELECT order_id, pickup_node, handovers FROM deliveries WHERE state = 'waiting' ORDER BY created_at LIMIT 300"
@@ -269,6 +279,7 @@ class Dispatch:
                       (SELECT count(*) FROM couriers WHERE NOT lost) AS couriers,
                       (SELECT count(*) FROM couriers WHERE lost) AS lost, r.*
                FROM (SELECT count(*) AS delivered, coalesce(sum(handovers), 0)::int AS handovers,
+                            count(*) FILTER (WHERE joined) AS joined,
                             coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - created_at)), 0)::float AS median_seconds,
                             coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - created_at)), 0)::float AS p95_seconds
                      FROM deliveries WHERE state = 'delivered' AND delivered_at > now() - interval '10 minutes') r"""
@@ -280,6 +291,7 @@ class Dispatch:
             "lost": row["lost"],
             "delivered": row["delivered"],
             "handovers": row["handovers"],
+            "joined": row["joined"],
             "medianSeconds": round(row["median_seconds"], 1),
             "p95Seconds": round(row["p95_seconds"], 1),
         }
@@ -287,3 +299,21 @@ class Dispatch:
 
 def tag(order_id: UUID) -> str:
     return str(order_id)[:8]
+
+
+def parcel(row: asyncpg.Record) -> Parcel:
+    return Parcel(row["order_id"], row["pickup_node"] if row["state"] == "assigned" else None, row["house_node"])
+
+
+def way(roads: Roads, node: int, stops: list[Stop]) -> dict:
+    """The whole way through all stops, and for every order the part of it before its door."""
+    route, orders, doors, picked = [node], [], 0, {s.order for s in stops} - {s.order for s in stops if s.pickup}
+    for stop in stops:
+        route += (roads.route(route[-1], stop.node) or [])[1:]
+        if not stop.pickup:
+            eta = round(stop.at) if stop.at < UNREACHABLE else None
+            orders.append(
+                {"order": tag(stop.order), "picked": stop.order in picked, "eta": eta, "before": doors, "until": len(route)}
+            )
+            doors += 1
+    return {"route": route, "orders": orders}

@@ -417,8 +417,15 @@ export class CityScene {
     this.drawBoat(now)
     const mine = new Set(this.focus.orders)
     const riders = [...this.riders.values()]
+    const own = (r: Rider) => (r.info.orders ?? []).filter((o) => mine.has(o.order))
     for (const r of riders) r.move(this.calm.matches ? Infinity : now)
-    for (const r of riders) if (r.info.order && mine.has(r.info.order)) this.drawRoute(r, now)
+    const drawRoutes = () => {
+      for (const r of riders) {
+        const until = Math.max(0, ...own(r).map((o) => o.until))
+        if (until) this.drawRoute(r, until, now)
+      }
+    }
+    drawRoutes()
 
     const things: { depth: number; draw: () => void }[] = riders.map((r) => ({ depth: r.x + r.y, draw: () => this.drawRider(r) }))
     for (const id of this.snapshot.closed) {
@@ -443,7 +450,7 @@ export class CityScene {
 
     // A faint copy above the roofs: the way must be seen behind houses too.
     ctx.globalAlpha = 0.45
-    for (const r of riders) if (r.info.order && mine.has(r.info.order)) this.drawRoute(r, now)
+    drawRoutes()
     ctx.globalAlpha = 1
 
     for (const shop of this.city.shops) {
@@ -454,7 +461,7 @@ export class CityScene {
     if (home) this.drawPin(home, now)
     for (const r of riders) {
       if (r.info.state === 'lost') this.label(r.x, r.y, 1.25, `${r.info.name}: нет связи`, '#ffffff', '#5b6668')
-      else if (r.info.order && mine.has(r.info.order)) this.label(r.x, r.y, 1.25, r.info.name, '#ffffff', this.pal.lit ? '#b8482b' : this.pal.accent)
+      else if (own(r).length) this.label(r.x, r.y, 1.25, r.info.name, '#ffffff', this.pal.lit ? '#b8482b' : this.pal.accent)
     }
   }
 
@@ -470,9 +477,9 @@ export class CityScene {
     this.poly(ctx, [[x, y - s * 0.7], [x, y - s * 3.2], [x + s * 1.2, y - s * 1.2]], this.pal.lit ? '#c9d3dc' : '#ffffff')
   }
 
-  private drawRoute(r: Rider, now: number) {
+  private drawRoute(r: Rider, until: number, now: number) {
     const { ctx } = this
-    const points = (r.info.route ?? []).map((id) => this.nodes.get(id)!)
+    const points = (r.info.route ?? []).slice(0, until).map((id) => this.nodes.get(id)!)
     if (!points.length) return
     ctx.save()
     ctx.lineJoin = ctx.lineCap = 'round'
@@ -521,7 +528,8 @@ export class CityScene {
     ctx.beginPath(); ctx.moveTo(-0.3 * s, -2.6 * s); ctx.lineTo(0.15 * s, -3.8 * s); ctx.stroke()
     ctx.lineWidth = s * 0.34
     ctx.beginPath(); ctx.moveTo(0.2 * s, -3.6 * s); ctx.lineTo(1.05 * s, -2.35 * s); ctx.stroke()
-    if (state === 'to_customer') this.box(ctx, -0.95 * s, -3.35 * s, s * 1.5)
+    const parcels = (r.info.orders ?? []).filter((o) => o.picked).length
+    for (let i = 0; i < parcels; i++) this.box(ctx, -0.95 * s, (-3.35 - i * 1.3) * s, s * (1.5 - i * 0.2))
     ctx.fillStyle = '#e9b48f'
     ctx.beginPath(); ctx.arc(0.4 * s, -4.75 * s, s * 0.62, 0, 7); ctx.fill()
     ctx.fillStyle = pal.lit ? '#eef4f6' : dark

@@ -6,7 +6,7 @@ import { MonoTypeOperatorFunction, tap } from 'rxjs';
 export interface State {
   stock: { ok: boolean; wrongProducts: number; heldTotal: number; settledTotal: number; orders: Partial<Record<OrderStatus, number>>; unsentEvents: number } | null;
   money: { ok: boolean; totalBalance: number; wrongBalances: number; escrow: number; settled: number; revenue: number; transfers: number } | null;
-  delivery: { waiting: number; active: number; couriers: number; lost: number; delivered: number; handovers: number; medianSeconds: number; p95Seconds: number } | null;
+  delivery: { waiting: number; active: number; couriers: number; lost: number; delivered: number; handovers: number; joined: number; medianSeconds: number; p95Seconds: number } | null;
   verdict: 'ok' | 'moving' | 'broken' | 'unknown';
 }
 

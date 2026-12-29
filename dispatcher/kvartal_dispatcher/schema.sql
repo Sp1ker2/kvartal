@@ -21,8 +21,11 @@ CREATE TABLE IF NOT EXISTS deliveries (
     delivered_at  TIMESTAMPTZ,
     CHECK ((state IN ('assigned', 'picked_up')) <= (courier_id IS NOT NULL))
 );
--- One courier carries one order, even if the code is wrong.
-CREATE UNIQUE INDEX IF NOT EXISTS one_order_per_courier ON deliveries (courier_id) WHERE state IN ('assigned', 'picked_up');
+-- A bag has three places and each holds one order, even if the code is wrong.
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS slot SMALLINT NOT NULL DEFAULT 1 CHECK (slot BETWEEN 1 AND 3);
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS joined BOOLEAN NOT NULL DEFAULT false; -- given to a courier who was already busy
+DROP INDEX IF EXISTS one_order_per_courier;
+CREATE UNIQUE INDEX IF NOT EXISTS one_order_per_slot ON deliveries (courier_id, slot) WHERE state IN ('assigned', 'picked_up');
 CREATE INDEX IF NOT EXISTS deliveries_waiting ON deliveries (created_at) WHERE state = 'waiting';
 CREATE INDEX IF NOT EXISTS deliveries_done ON deliveries (delivered_at) WHERE state = 'delivered';
 

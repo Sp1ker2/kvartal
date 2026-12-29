@@ -1,5 +1,6 @@
 /** The dispatcher: routes, who takes which order, lost couriers. After dispatcher/kvartal_dispatcher. */
-import type { Snapshot } from '../scene/types'
+import type { Courier, Snapshot } from '../scene/types'
+import { join, plan, UNREACHABLE, type Parcel, type Stop } from './batch'
 import { Fail, type World } from './clock'
 import type { OrderEvent, Orders } from './orders'
 
@@ -57,7 +58,6 @@ export class Roads {
 }
 
 const WAITING_WEIGHT = 0.5
-const UNREACHABLE = 1e6
 
 /** Pairs [courier, order] with the smallest total cost: all are matched together, not one by one. */
 export function match(ride: number[][], waited: number[]): [number, number][] {
@@ -112,6 +112,7 @@ interface Delivery {
   courier: number | null
   epoch: number // grows with every assignment: an old courier cannot act on a new one
   handovers: number
+  joined?: boolean // given to a courier who was already busy
   createdAt: number
   deliveredAt: number
 }
@@ -121,7 +122,21 @@ export const emptyDispatch = () => ({ couriers: new Map<number, Phone>(), delive
 export type DispatchState = ReturnType<typeof emptyDispatch>
 
 const tag = (orderId: string) => orderId.slice(0, 8)
+const parcel = (d: Delivery): Parcel => ({ order: d.orderId, pickup: d.state === 'assigned' ? d.pickup : null, house: d.house })
+const byAge = (a: Delivery, b: Delivery) => a.createdAt - b.createdAt
 const atWork = (d: Delivery) => d.state === 'assigned' || d.state === 'picked_up'
+
+/** The whole way through all stops, and for every order the part of it before its door. */
+function way(roads: Roads, node: number, stops: Stop[]): Required<Pick<Courier, 'route' | 'orders'>> {
+  const route = [node]
+  const orders: Required<Courier>['orders'] = []
+  const ahead = new Set(stops.filter((s) => s.pickup).map((s) => s.order))
+  for (const s of stops) {
+    route.push(...roads.route(route.at(-1)!, s.node).slice(1))
+    if (!s.pickup) orders.push({ order: tag(s.order), picked: !ahead.has(s.order), eta: s.at < UNREACHABLE ? Math.round(s.at) : null, before: orders.length, until: route.length })
+  }
+  return { route, orders }
+}
 
 export class Dispatch {
   private started: number
@@ -150,17 +165,20 @@ export class Dispatch {
     }
   }
 
-  private taskOf = (courier: number) => {
-    for (const d of this.db.deliveries.values()) if (d.courier === courier && atWork(d)) return d
-    return undefined
+  /** What every busy courier carries or is going to pick up. */
+  private bags() {
+    const bags = new Map<number, Delivery[]>()
+    for (const d of [...this.db.deliveries.values()].filter(atWork).sort(byAge)) bags.set(d.courier!, [...(bags.get(d.courier!) ?? []), d])
+    return bags
   }
 
   /** Remembers where the courier is and answers what to do next. */
   heartbeat(id: number, name: string, node: number, x: number, y: number): Task | null {
     this.db.couriers.set(id, { id, name, node, x, y, lastSeen: this.world.now(), lost: false })
-    const d = this.taskOf(id)
-    // The route is new every time, so a closed bridge is avoided at once.
-    return d ? { orderId: d.orderId, epoch: d.epoch, action: d.state === 'assigned' ? 'pickup' : 'deliver', route: this.roads().route(node, d.state === 'assigned' ? d.pickup : d.house) } : null
+    const roads = this.roads()
+    // The plan and the route are new every time, so a closed bridge is avoided at once.
+    const [stop] = plan(roads.time, node, (this.bags().get(id) ?? []).map(parcel))
+    return stop ? { orderId: stop.order, epoch: this.db.deliveries.get(stop.order)!.epoch, action: stop.pickup ? 'pickup' : 'deliver', route: roads.route(node, stop.node) } : null
   }
 
   pickup(orderId: string, courier: number, epoch: number) {
@@ -212,27 +230,35 @@ export class Dispatch {
   }
 
   private takeFromLost() {
+    const bags = this.bags()
     for (const c of this.db.couriers.values()) {
       if (c.lastSeen >= this.world.now() - LOST_AFTER) continue
       c.lost = true
-      const d = this.taskOf(c.id)
-      if (!d) continue
-      if (d.state === 'picked_up') d.pickup = c.node // the parcel waits where its courier was last seen
-      Object.assign(d, { state: 'waiting', courier: null, epoch: d.epoch + 1, handovers: d.handovers + 1 })
+      for (const d of bags.get(c.id) ?? []) {
+        if (d.state === 'picked_up') d.pickup = c.node // the parcel waits where its courier was last seen
+        Object.assign(d, { state: 'waiting', courier: null, epoch: d.epoch + 1, handovers: d.handovers + 1 })
+      }
     }
   }
 
-  private waiting = () => [...this.db.deliveries.values()].filter((d) => d.state === 'waiting').sort((a, b) => a.createdAt - b.createdAt).slice(0, 300)
+  private waiting = () => [...this.db.deliveries.values()].filter((d) => d.state === 'waiting').sort(byAge).slice(0, 300)
 
   private assign() {
     const now = this.world.now()
-    const busy = new Set([...this.db.deliveries.values()].filter(atWork).map((d) => d.courier))
-    const free = [...this.db.couriers.values()].filter((c) => !c.lost && c.lastSeen > now - LOST_AFTER && !busy.has(c.id))
     const waiting = this.waiting()
+    if (!waiting.length) return
+    const bags = this.bags()
+    const online = [...this.db.couriers.values()].filter((c) => !c.lost && c.lastSeen > now - LOST_AFTER)
+    const free = online.filter((c) => !bags.has(c.id))
+    const give = (d: Delivery, courier: number, joined: boolean): Delivery => Object.assign(d, { state: 'assigned' as const, courier, joined, epoch: d.epoch + 1 })
     const roads = this.roads()
     for (const [c, o] of match(free.map((f) => waiting.map((w) => roads.time(f.node, w.pickup))), waiting.map((w) => (now - w.createdAt) / 1000))) {
-      Object.assign(waiting[o]!, { state: 'assigned', courier: free[c]!.id, epoch: waiting[o]!.epoch + 1 })
+      bags.set(free[c]!.id, [give(waiting[o]!, free[c]!.id, false)])
     }
+    // Nobody is free for the rest: maybe somebody rides the same way.
+    const busy = online.filter((c) => bags.has(c.id)).map((c) => ({ id: c.id, node: c.node, bag: bags.get(c.id)!.map(parcel) }))
+    const rest = waiting.filter((d) => d.state === 'waiting').map((d) => ({ order: d.orderId, pickup: d.pickup, house: d.house }))
+    for (const [courier, order] of join(roads.time, busy, rest)) give(this.db.deliveries.get(order)!, courier, true)
   }
 
   private roads(): Roads {
@@ -245,14 +271,13 @@ export class Dispatch {
   private snapshot(): Snapshot {
     const roads = this.roads()
     const now = this.world.now()
+    const bags = this.bags()
     return {
       couriers: [...this.db.couriers.values()].sort((a, b) => a.id - b.id).map((c) => {
-        const d = this.taskOf(c.id)
         const base = { id: c.id, name: c.name, x: Math.round(c.x * 1000) / 1000, y: Math.round(c.y * 1000) / 1000 }
-        if (c.lost || !d) return { ...base, state: c.lost ? 'lost' : 'free' }
-        const goal = d.state === 'assigned' ? d.pickup : d.house
-        const eta = roads.time(c.node, goal) + (d.state === 'assigned' ? roads.time(d.pickup, d.house) : 0)
-        return { ...base, state: d.state === 'assigned' ? 'to_parcel' : 'to_customer', order: tag(d.orderId), route: roads.route(c.node, goal), eta: eta < Infinity ? Math.round(eta) : null }
+        const stops = c.lost ? [] : plan(roads.time, c.node, (bags.get(c.id) ?? []).map(parcel))
+        if (!stops.length) return { ...base, state: c.lost ? 'lost' : 'free' }
+        return { ...base, state: stops[0]!.pickup ? 'to_parcel' : 'to_customer', ...way(roads, c.node, stops) }
       }),
       closed: [...this.db.closed].filter(([, until]) => until > now).map(([id]) => id).sort((a, b) => a - b),
       waiting: this.waiting().map((d) => ({ order: tag(d.orderId), node: d.pickup, handovers: d.handovers })),
@@ -282,6 +307,7 @@ export class Dispatch {
       lost: phones.filter((c) => c.lost).length,
       delivered: done.length,
       handovers: done.reduce((sum, d) => sum + d.handovers, 0),
+      joined: done.filter((d) => d.joined).length,
       medianSeconds: percentile(0.5),
       p95Seconds: percentile(0.95),
     }

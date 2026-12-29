@@ -213,8 +213,10 @@ def test_two_dispatchers_and_many_orders(run):
         await asyncio.gather(*(w.order(shop=i % 3 + 1, address=i + 1) for i in range(30)))
         second = w.replica()
         await asyncio.gather(*(d.tick() for d in [w.dispatch, second] * 5))
-        busy = await w.db.fetch("SELECT courier_id, count(*) AS n FROM deliveries WHERE state = 'assigned' GROUP BY 1")
-        assert len(busy) == 8 and all(b["n"] == 1 for b in busy)
+        rows = await w.db.fetch("SELECT courier_id, slot, epoch, joined FROM deliveries WHERE state = 'assigned'")
+        assert sum(not r["joined"] for r in rows) == 8 == len({r["courier_id"] for r in rows})
+        assert len({(r["courier_id"], r["slot"]) for r in rows}) == len(rows) > 8, "some orders are on the way of others"
+        assert all(r["epoch"] == 1 for r in rows), "nobody was given twice"
 
     run(scenario)
 
@@ -231,6 +233,121 @@ def test_closed_bridge_changes_the_route_under_way(run):
         edge = w.city.edges[crossing]
         assert after[-1] == before[-1] and not (edge.a in after and edge.b in after)
         snapshot = await w.dispatch.tick()
-        assert snapshot["closed"] == [crossing] and snapshot["couriers"][0]["order"] == str(order)[:8]
+        assert snapshot["closed"] == [crossing] and snapshot["couriers"][0]["orders"][0]["order"] == str(order)[:8]
+
+    run(scenario)
+
+
+async def two_on_the_way(w, courier=1):
+    """One courier who has two orders of one shop for the same street corner."""
+    await w.beat(courier)
+    orders = [await w.order(address=10), await w.order(address=10)]
+    snapshot = await w.dispatch.tick()
+    return orders, snapshot
+
+
+async def step(w, courier, node):
+    """What a phone does when it arrives: asks for the task and reports it done."""
+    task = await w.beat(courier, node)
+    await getattr(w.dispatch, task["action"])(uuid.UUID(task["orderId"]), courier, task["epoch"])
+    return task
+
+
+def test_two_orders_in_one_ride(run):
+    async def scenario(w):
+        orders, snapshot = await two_on_the_way(w)
+        shown = snapshot["couriers"][0]
+        assert shown["state"] == "to_parcel" and not snapshot["waiting"]
+        assert [(o["before"], o["picked"]) for o in shown["orders"]] == [(0, False), (1, False)]
+        assert shown["route"][-1] == w.city.houses[10] and shown["orders"][1]["until"] == len(shown["route"])
+        shop, house = w.city.shops[1], w.city.houses[10]
+        assert [(await step(w, 1, shop))["action"] for _ in range(2)] == ["pickup", "pickup"]
+        shown = (await w.dispatch.tick())["couriers"][0]
+        assert shown["state"] == "to_customer" and all(o["picked"] for o in shown["orders"])
+        assert [(await step(w, 1, house))["action"] for _ in range(2)] == ["deliver", "deliver"]
+        assert await w.beat(1, house) is None
+        assert {w.orders.status[o] for o in orders} == {"delivered"}
+        stats = await w.dispatch.stats()
+        assert (stats["delivered"], stats["joined"]) == (2, 1)
+
+    run(scenario)
+
+
+def test_a_free_courier_is_better_than_joining(run):
+    async def scenario(w):
+        await w.beat(2, node=164)
+        await two_on_the_way(w)
+        assert {r["joined"] for r in await w.db.fetch("SELECT joined FROM deliveries")} == {False}
+
+    run(scenario)
+
+
+def test_one_of_two_is_cancelled(run):
+    async def scenario(w):
+        (first, second), _ = await two_on_the_way(w)
+        await w.order(version=3, status="cancelling", order_id=first)
+        task = await w.beat()
+        assert task["orderId"] == str(second) and task["action"] == "pickup"
+        w.orders.status[second] = "cancelling"  # this event is still on its way
+        with pytest.raises(Stale):
+            await w.dispatch.pickup(second, 1, task["epoch"])
+        assert await w.beat() is None
+
+    run(scenario)
+
+
+def test_lost_courier_with_two_parcels(run):
+    async def scenario(w):
+        orders, _ = await two_on_the_way(w)
+        old = [await step(w, 1, w.city.shops[1]) for _ in range(2)]
+        await w.beat(1, node=50)
+        await w.beat(2, node=164)
+        await w.silence(1)
+        await w.dispatch.tick()
+        for _ in range(2):
+            assert (await step(w, 2, 50))["route"] == [50], "both parcels wait where the courier was lost"
+        for task in old:
+            with pytest.raises(Stale):
+                await w.dispatch.deliver(uuid.UUID(task["orderId"]), 1, task["epoch"])
+        for _ in range(2):
+            await step(w, 2, w.city.houses[10])
+        rows = [await w.row(o) for o in orders]
+        assert [(r["state"], r["courier_id"], r["handovers"]) for r in rows] == [("delivered", 2, 1)] * 2
+
+    run(scenario)
+
+
+def test_the_database_does_not_let_a_bag_overflow(run):
+    async def scenario(w):
+        await w.beat()
+        for _ in range(6):
+            await w.order(address=10)
+        await w.dispatch.tick()
+        assert await w.db.fetchval("SELECT count(*) FROM deliveries WHERE state = 'assigned'") == 3
+        for slot, error in ((1, asyncpg.UniqueViolationError), (4, asyncpg.CheckViolationError)):
+            with pytest.raises(error):
+                await w.db.execute(
+                    """UPDATE deliveries SET state = 'assigned', courier_id = 1, slot = $1
+                       WHERE order_id = (SELECT order_id FROM deliveries WHERE state = 'waiting' LIMIT 1)""",
+                    slot,
+                )
+
+    run(scenario)
+
+
+def test_a_database_of_the_previous_version(run):
+    async def scenario(w):
+        await w.beat()
+        first = await w.order(address=10)
+        await w.dispatch.tick()
+        await w.db.execute(
+            """DROP INDEX one_order_per_slot; ALTER TABLE deliveries DROP COLUMN slot, DROP COLUMN joined;
+               CREATE UNIQUE INDEX one_order_per_courier ON deliveries (courier_id) WHERE state IN ('assigned', 'picked_up')"""
+        )
+        await Dispatch.migrate(w.db)
+        await w.order(address=10)
+        await w.dispatch.tick()
+        assert await w.db.fetchval("SELECT count(*) FROM deliveries WHERE courier_id = 1 AND state = 'assigned'") == 2
+        assert (await w.row(first))["epoch"] == 1, "the ride that had started goes on"
 
     run(scenario)

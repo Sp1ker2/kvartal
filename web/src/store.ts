@@ -36,7 +36,14 @@ export const useStore = defineStore('kvartal', () => {
   const lines = computed(() => goods.value.filter((p) => cart.value[p.id]).map((p) => ({ ...p, quantity: cart.value[p.id]! })))
   const total = computed(() => lines.value.reduce((sum, l) => sum + l.price * l.quantity, 0))
   const active = computed(() => orders.value.filter((o) => !finished.has(o.status)))
-  const courierOf = (o: Order) => snapshot.value?.couriers.find((c) => c.order === o.id.slice(0, 8) && c.state !== 'lost')
+  /** Who carries the order, and which place it has among the other doors of this courier. */
+  const rideOf = (o: Order) => {
+    for (const c of snapshot.value?.couriers ?? []) {
+      const place = c.orders?.find((x) => x.order === o.id.slice(0, 8))
+      if (place) return { name: c.name, ...place }
+    }
+    return undefined
+  }
 
   // One key per attempt to buy. It changes only when the purchase changes or
   // succeeds, so pressing the button again after a timeout cannot buy twice.
@@ -149,5 +156,5 @@ export const useStore = defineStore('kvartal', () => {
   }
 
   return { shops, goods, shopId, cart, house, balance, orders, active, snapshot, online, busy, problem, lines, total,
-    courierOf, choose, setQuantity, buy, repeat, cancel, topUp, start, refresh }
+    rideOf, choose, setQuantity, buy, repeat, cancel, topUp, start, refresh }
 })
