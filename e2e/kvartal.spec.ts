@@ -38,11 +38,15 @@ test('an order survives a payment outage and the sums agree', async ({ page, con
 })
 
 test('a lost courier hands the parcel over', async ({ page }) => {
+  test.setTimeout(150_000)
   await openControl(page)
   await page.getByRole('button', { name: 'Година пік' }).click()
   await page.waitForTimeout(12_000) // couriers have to pick something up
-  await page.getByRole('button', { name: /Кур’єр зник/ }).click()
-  await expect(page.getByText(/не відповідає, при собі замовлення/)).toBeVisible({ timeout: 15_000 })
+  await expect(async () => {
+    // Early in the day the one who gets lost may have nothing with him yet: then once more.
+    await page.getByRole('button', { name: /Кур’єр зник/ }).click({ timeout: 25_000 })
+    await expect(page.getByText(/не відповідає, при собі замовлення/).first()).toBeVisible({ timeout: 12_000 })
+  }).toPass({ timeout: 70_000 })
   await expect(page.getByText(/передано іншому кур’єру/).first()).toBeVisible({ timeout: 45_000 })
 })
 

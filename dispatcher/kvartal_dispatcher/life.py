@@ -175,8 +175,10 @@ class Life:
         working = [c for c in self.couriers if not c.broken]
         if courier_id is not None:
             working = [c for c in working if c.id == courier_id]
-        busy = [c for c in working if c.task and c.task["action"] == "deliver" and len(c.task["route"]) > 3]
-        chosen = random.choice(busy or [c for c in working if c.task] or working or [None])
+        busy = [c for c in working if c.task]
+        loaded = [c for c in busy if c.task["action"] == "deliver"]
+        far = [c for c in loaded if len(c.task["route"]) > 3]  # will not be at the door in a moment
+        chosen = random.choice(far or loaded or busy or working or [None])
         if chosen:
             chosen.broken_until = time.monotonic() + seconds
         return chosen

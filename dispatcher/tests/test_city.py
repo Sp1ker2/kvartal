@@ -7,7 +7,7 @@ import pytest
 from kvartal_dispatcher.assign import CAPACITY, MAX_DELAY, UNREACHABLE, Parcel, join, match, nearest, plan
 from kvartal_dispatcher.city import City
 from kvartal_dispatcher.compare import replay
-from kvartal_dispatcher.life import Courier
+from kvartal_dispatcher.life import Courier, Life
 
 
 @pytest.fixture(scope="session")
@@ -151,3 +151,11 @@ def test_joining_helps_in_a_rush_and_changes_nothing_in_quiet_time(city):
 
     assert average("join", 3) < 0.7 * average("match", 3)
     assert average("join", 0.5) == average("match", 0.5)
+
+
+def test_the_courier_who_gets_lost_carries_something(city):
+    life = Life(city, None, None, None)
+    for courier in life.couriers[:20]:
+        courier.follow({"action": "pickup", "route": [1, 2, 3, 4, 5]})
+    life.couriers[7].follow({"action": "deliver", "route": [1, 2]})
+    assert life.break_courier(None, 5) is life.couriers[7]

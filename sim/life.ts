@@ -128,8 +128,9 @@ export class Life {
     const now = this.world.now()
     const working = this.db.riders.filter((r) => now >= r.brokenUntil)
     const withTask = working.filter((r) => r.task)
-    const busy = withTask.filter((r) => r.task!.action === 'deliver' && r.task!.route.length > 3)
-    const chosen = pick(this.world, busy.length ? busy : withTask.length ? withTask : working)
+    const loaded = withTask.filter((r) => r.task!.action === 'deliver')
+    const far = loaded.filter((r) => r.task!.route.length > 3) // will not be at the door in a moment
+    const chosen = pick(this.world, far.length ? far : loaded.length ? loaded : withTask.length ? withTask : working)
     if (!chosen) throw new Fail(409, 'nobody_to_stop')
     chosen.brokenUntil = now + seconds * 1000
     return chosen
