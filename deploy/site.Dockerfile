@@ -5,6 +5,7 @@ COPY control/package.json control/package-lock.json control/
 RUN (cd web && npm ci --no-audit --no-fund) && (cd control && npm ci --no-audit --no-fund)
 COPY city city
 COPY scene scene
+COPY sim sim
 COPY web web
 COPY control control
 RUN (cd web && npm run build) & a=$!; (cd control && npm run build) & b=$!; wait $a && wait $b

@@ -6,7 +6,7 @@ const at = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig({
   plugins: [vue()],
-  resolve: { alias: { '@scene': at('../scene'), '@city': at('../city/city.json') } },
+  resolve: { alias: { '@scene': at('../scene'), '@sim': at('../sim'), '@city': at('../city/city.json') } },
   server: { fs: { allow: ['..'] }, proxy: { '/api': 'http://localhost:8095' } },
   test: { environment: 'happy-dom' },
 })
