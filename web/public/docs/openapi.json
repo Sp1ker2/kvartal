@@ -1,0 +1,2010 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API Квартал",
+    "version": "1.0.0",
+    "description": "Тут описано все, що роблять крамниця і пульт: товари, замовлення, гаманець, живе місто й кнопки, які його ламають.\n\nДані в JSON, час у UTC, гроші в копійках: 24000 це 240 ₴. Помилка має вигляд {\"error\": {\"code\", \"message\"}}: code для програми, message для людини.\n\nОкремих ключів для програм немає. Сервер упізнає вас за cookie, яку видає POST /api/session, а пульт за cookie від POST /api/control/demo. У прикладах замість COOKIE підставте її значення. Щоб побачити його, додайте до curl прапорець -i. На цій сторінці досить один раз надіслати запит на вхід: далі браузер додає cookie сам.\n\nОбмеження: 20 запитів за секунду з однієї адреси, для входу 20 за хвилину. Далі відповідь 429.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8095",
+      "description": "Проєкт, запущений у себе"
+    }
+  ],
+  "x-alive": "/api/shops",
+  "x-accent": "light-dark(#b5341f, #ff8f6d)",
+  "tags": [
+    {
+      "name": "Вхід",
+      "description": "Покупцем стають без пошти й пароля: сервер просто запам’ятовує вас на 30 днів."
+    },
+    {
+      "name": "Крамниці",
+      "description": "Доступно без входу."
+    },
+    {
+      "name": "Замовлення",
+      "description": "Замовлення проходить стани awaiting_payment, paid, delivering, delivered, completed. Скасоване: cancelling, потім cancelled. Чужі замовлення для вас не існують: відповідь 404."
+    },
+    {
+      "name": "Місто наживо",
+      "description": "Сервер сам надсилає зміни одним довгим з’єднанням (Server-Sent Events). Приблизно раз на 15 секунд приходить порожній рядок-коментар, щоб з’єднання не закрилося. Якщо воно обірвалося, під’єднайтеся знову й прочитайте замовлення заново."
+    },
+    {
+      "name": "Пульт",
+      "description": "Для оператора. Усе, що тут зламано, лагодиться саме за 20–40 секунд."
+    },
+    {
+      "name": "Стан служб",
+      "description": "Для спостереження ззовні."
+    }
+  ],
+  "paths": {
+    "/api/session": {
+      "post": {
+        "operationId": "openSession",
+        "tags": [
+          "Вхід"
+        ],
+        "summary": "Стати покупцем",
+        "description": "Новий покупець отримує 5 000 ₴ у гаманець. Повторний запит із cookie нового покупця не створює. Cookie kvartal недоступна скриптам сторінки.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Хто ви й скільки у вас грошей. Cookie в заголовку Set-Cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/shops": {
+      "get": {
+        "operationId": "listShops",
+        "tags": [
+          "Крамниці"
+        ],
+        "summary": "Крамниці",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Усі крамниці.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Shop"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/shops/{id}/products": {
+      "get": {
+        "operationId": "listProducts",
+        "tags": [
+          "Крамниці"
+        ],
+        "summary": "Товари крамниці",
+        "description": "Якщо крамниці з таким номером немає, список порожній.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Номер крамниці",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ціна й залишок на цю мить.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/orders": {
+      "get": {
+        "operationId": "listOrders",
+        "tags": [
+          "Замовлення"
+        ],
+        "summary": "Мої замовлення",
+        "security": [
+          {
+            "customer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "До 50 останніх, від нових до старих.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Order"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createOrder",
+        "tags": [
+          "Замовлення"
+        ],
+        "summary": "Замовити",
+        "description": "Товар одразу відкладено для вас, а гроші спишуться за мить. Якщо відповідь загубилася, повторіть запит із тим самим ключем: другого замовлення не буде.",
+        "security": [
+          {
+            "customer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Новий для кожного замовлення, до 100 знаків",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "5d0c4b1e-8f7a-4a63-b1a5-0f9e8d7c6b5a"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Створено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          },
+          "200": {
+            "description": "Повтор із тим самим ключем: ось те саме замовлення.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/e409o"
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/cancel": {
+      "post": {
+        "operationId": "cancelOrder",
+        "tags": [
+          "Замовлення"
+        ],
+        "summary": "Скасувати",
+        "description": "Можна, доки кур’єр не забрав замовлення. Гроші повернуться. Повторювати безпечно.",
+        "security": [
+          {
+            "customer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Номер замовлення",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Стан cancelling, а за мить cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          },
+          "409": {
+            "$ref": "#/components/responses/e409c"
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/history": {
+      "get": {
+        "operationId": "orderHistory",
+        "tags": [
+          "Замовлення"
+        ],
+        "summary": "Історія замовлення",
+        "security": [
+          {
+            "customer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Номер замовлення",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Від першого стану до останнього.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/topup": {
+      "post": {
+        "operationId": "topUp",
+        "tags": [
+          "Замовлення"
+        ],
+        "summary": "Поповнити гаманець",
+        "description": "Щоразу на 3 000 ₴. Гроші несправжні.",
+        "security": [
+          {
+            "customer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID, новий для кожного поповнення. З тим самим гроші вдруге не додаються",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "5d0c4b1e-8f7a-4a63-b1a5-0f9e8d7c6b5a"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Скільки тепер у гаманці.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Balance"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/live": {
+      "get": {
+        "operationId": "live",
+        "tags": [
+          "Місто наживо"
+        ],
+        "summary": "Карта й мої замовлення",
+        "description": "Без cookie видно лише місто, з cookie покупця ще й зміни власних замовлень.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "З’єднання відкрите, далі йдуть події.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/full"
+          }
+        },
+        "x-stream": {
+          "curl": "curl -N -b \"kvartal=$COOKIE\" 'http://localhost:8095/api/live'",
+          "JavaScript": "const live = new EventSource('/api/live')\nlive.addEventListener('city', (e) => console.log(JSON.parse(e.data).couriers))\nlive.addEventListener('order', (e) => console.log(JSON.parse(e.data).status))",
+          "Python": "import json\nimport httpx\n\nwith httpx.stream('GET', 'http://localhost:8095/api/live', cookies={'kvartal': COOKIE}, timeout=30) as live:\n    for line in live.iter_lines():\n        if line.startswith('data: '):\n            print(json.loads(line[6:]))",
+          "Як це виглядає": "retry: 2000\n\nevent: city\ndata: {\"couriers\":[…],\"closed\":[],\"waiting\":[]}\n\nevent: order\ndata: {\"orderId\":\"2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11\",\"status\":\"paid\",…}\n\n: ping"
+        },
+        "x-messages": [
+          {
+            "name": "city",
+            "description": "раз на секунду, і одразу після з’єднання: де всі кур’єри",
+            "schema": {
+              "$ref": "#/components/schemas/City"
+            }
+          },
+          {
+            "name": "order",
+            "description": "замовлення змінило стан",
+            "schema": {
+              "$ref": "#/components/schemas/OrderEvent"
+            }
+          }
+        ]
+      }
+    },
+    "/api/control/demo": {
+      "post": {
+        "operationId": "openControl",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Відкрити пульт",
+        "description": "Без пароля. Власник може вимкнути такий вхід (DEMO=false).",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Cookie kvartal_operator у заголовку Set-Cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/control/login": {
+      "post": {
+        "operationId": "loginControl",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Відкрити пульт із паролем",
+        "description": "Пароль лежить у файлі .env, його створює setup.sh.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "password"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "example": "пароль із .env"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cookie kvartal_operator у заголовку Set-Cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/control/state": {
+      "get": {
+        "operationId": "controlState",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Чи сходяться гроші й товар",
+        "description": "Порівнює дві незалежні бази. Якщо служба не відповідає, її частина null.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Стан усього міста.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/control/orders": {
+      "get": {
+        "operationId": "controlOrders",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Замовлення всіх покупців",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "До 50 останніх.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Order"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/control/orders/{id}/history": {
+      "get": {
+        "operationId": "controlHistory",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Історія будь-якого замовлення",
+        "description": "Для невідомого номера список порожній.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Номер замовлення",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Від першого стану до останнього.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/control/live": {
+      "get": {
+        "operationId": "controlLive",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Місто й усі замовлення",
+        "description": "Те саме, що й для покупця, але подія order приходить про кожне замовлення.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "З’єднання відкрите, далі йдуть події.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/full"
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          }
+        },
+        "x-stream": {
+          "curl": "curl -N -b \"kvartal_operator=$COOKIE\" 'http://localhost:8095/api/control/live'",
+          "JavaScript": "const live = new EventSource('/api/control/live')\nlive.addEventListener('city', (e) => console.log(JSON.parse(e.data).couriers))\nlive.addEventListener('order', (e) => console.log(JSON.parse(e.data).status))",
+          "Python": "import json\nimport httpx\n\nwith httpx.stream('GET', 'http://localhost:8095/api/control/live', cookies={'kvartal_operator': COOKIE}, timeout=30) as live:\n    for line in live.iter_lines():\n        if line.startswith('data: '):\n            print(json.loads(line[6:]))",
+          "Як це виглядає": "retry: 2000\n\nevent: city\ndata: {\"couriers\":[…],\"closed\":[],\"waiting\":[]}\n\nevent: order\ndata: {\"orderId\":\"2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11\",\"status\":\"paid\",…}\n\n: ping"
+        },
+        "x-messages": [
+          {
+            "name": "city",
+            "description": "раз на секунду, і одразу після з’єднання: де всі кур’єри",
+            "schema": {
+              "$ref": "#/components/schemas/City"
+            }
+          },
+          {
+            "name": "order",
+            "description": "замовлення змінило стан",
+            "schema": {
+              "$ref": "#/components/schemas/OrderEvent"
+            }
+          }
+        ]
+      }
+    },
+    "/api/control/rush": {
+      "post": {
+        "operationId": "rush",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Година пік",
+        "description": "30 секунд замовлень значно більше.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Почалося.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/control/break": {
+      "post": {
+        "operationId": "breakCourier",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Кур’єр зник",
+        "description": "На 25 секунд вимикає телефон кур’єра. Посилку забере інший.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                  "courierId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Без нього сервер сам вибере того, хто везе посилку",
+                    "example": 5
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Хто саме зник.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "courierId",
+                    "name"
+                  ],
+                  "properties": {
+                    "courierId": {
+                      "type": "integer",
+                      "example": 5
+                    },
+                    "name": {
+                      "type": "string",
+                      "example": "Оксана"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          },
+          "409": {
+            "$ref": "#/components/responses/e409b"
+          }
+        }
+      }
+    },
+    "/api/control/outage": {
+      "post": {
+        "operationId": "outage",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Зламати платежі",
+        "description": "На 20 секунд. Замовлення дочекаються, гроші спишуться один раз.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "description": "refuse: платежі не працюють. lose_response: гроші списуються, але відповідь губиться",
+                    "example": "lose_response",
+                    "enum": [
+                      "refuse",
+                      "lose_response"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Зламано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mode",
+                    "seconds"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "description": "refuse: платежі не працюють. lose_response: гроші списуються, але відповідь губиться",
+                      "example": "lose_response",
+                      "enum": [
+                        "refuse",
+                        "lose_response"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "description": "На скільки секунд",
+                      "example": 20
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/control/roads/{id}/close": {
+      "post": {
+        "operationId": "closeRoad",
+        "tags": [
+          "Пульт"
+        ],
+        "summary": "Закрити міст або вулицю",
+        "description": "На 40 секунд, кур’єри поїдуть в об’їзд. Мости: 65 Старий, 142 Рибний, 218 Новий.",
+        "security": [
+          {
+            "operator": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Номер вулиці",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 142
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Закрито.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/e401"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "502": {
+            "$ref": "#/components/responses/e502"
+          }
+        }
+      }
+    },
+    "/api/health/{part}": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "Стан служб"
+        ],
+        "summary": "Чи працює служба",
+        "security": [],
+        "parameters": [
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "description": "Яка служба",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "orders",
+                "payments",
+                "dispatcher",
+                "city"
+              ]
+            },
+            "example": "orders"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Працює.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          },
+          "503": {
+            "$ref": "#/components/responses/e503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Для програми",
+                "example": "not_found"
+              },
+              "message": {
+                "type": "string",
+                "description": "Для людини, англійською",
+                "example": "no such order"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Shortage"
+                },
+                "description": "Лише для out_of_stock: чого бракує"
+              }
+            }
+          }
+        }
+      },
+      "Shortage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "productId",
+          "requested",
+          "available"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "example": 104
+          },
+          "requested": {
+            "type": "integer",
+            "description": "Скільки ви просили",
+            "example": 3
+          },
+          "available": {
+            "type": "integer",
+            "description": "Скільки є",
+            "example": 1
+          }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "balance"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Ваш номер покупця",
+            "example": "8a4f0d52-1c1e-4f0b-a3f5-6f0e2b7c9d10",
+            "format": "uuid"
+          },
+          "balance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Гаманець, копійки. null, якщо платежі зараз не відповідають",
+            "example": 500000
+          }
+        }
+      },
+      "Balance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "description": "Гаманець, копійки",
+            "example": 800000
+          }
+        }
+      },
+      "Shop": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Пекарня «Скоринка»"
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "price",
+          "available"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 101
+          },
+          "name": {
+            "type": "string",
+            "example": "Хліб на заквасці"
+          },
+          "price": {
+            "type": "integer",
+            "description": "Копійки",
+            "example": 24000
+          },
+          "available": {
+            "type": "integer",
+            "description": "Скільки можна купити зараз",
+            "example": 4998
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "productId",
+          "name",
+          "price",
+          "quantity"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "example": 101
+          },
+          "name": {
+            "type": "string",
+            "description": "Назва на мить покупки",
+            "example": "Хліб на заквасці"
+          },
+          "price": {
+            "type": "integer",
+            "description": "Ціна на мить покупки, копійки",
+            "example": 24000
+          },
+          "quantity": {
+            "type": "integer",
+            "example": 2
+          }
+        }
+      },
+      "NewOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shopId",
+          "address",
+          "items"
+        ],
+        "properties": {
+          "shopId": {
+            "type": "integer",
+            "description": "Усі товари з однієї крамниці",
+            "example": 1
+          },
+          "address": {
+            "type": "integer",
+            "description": "Номер будинку на карті",
+            "example": 7,
+            "minimum": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "productId",
+                "quantity"
+              ],
+              "properties": {
+                "productId": {
+                  "type": "integer",
+                  "example": 101
+                },
+                "quantity": {
+                  "type": "integer",
+                  "example": 2,
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              }
+            },
+            "description": "Різні товари",
+            "minItems": 1,
+            "maxItems": 50
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "customerId",
+          "shopId",
+          "address",
+          "total",
+          "status",
+          "reason",
+          "version",
+          "payUntil",
+          "createdAt",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "Хто замовив",
+            "example": "8a4f0d52-1c1e-4f0b-a3f5-6f0e2b7c9d10",
+            "format": "uuid"
+          },
+          "shopId": {
+            "type": "integer",
+            "example": 1
+          },
+          "address": {
+            "type": "integer",
+            "description": "Номер будинку. 0: заберуть самі",
+            "example": 7
+          },
+          "total": {
+            "type": "integer",
+            "description": "Разом, копійки",
+            "example": 48000
+          },
+          "status": {
+            "type": "string",
+            "description": "Стан замовлення",
+            "example": "awaiting_payment",
+            "enum": [
+              "awaiting_payment",
+              "paid",
+              "delivering",
+              "delivered",
+              "completed",
+              "cancelling",
+              "cancelled"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Чому скасовано: customer, not_enough_money, payment_timeout або payment_cancelled. Інакше порожньо",
+            "example": ""
+          },
+          "version": {
+            "type": "integer",
+            "description": "Росте з кожною зміною стану",
+            "example": 1
+          },
+          "payUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "До якого часу чекаємо на оплату",
+            "example": "2026-12-30T09:20:00Z"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-30T09:15:00Z"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          }
+        }
+      },
+      "HistoryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "status",
+          "reason",
+          "at"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "example": 2
+          },
+          "status": {
+            "type": "string",
+            "description": "Стан замовлення",
+            "example": "paid",
+            "enum": [
+              "awaiting_payment",
+              "paid",
+              "delivering",
+              "delivered",
+              "completed",
+              "cancelling",
+              "cancelled"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Чому скасовано: customer, not_enough_money, payment_timeout або payment_cancelled. Інакше порожньо",
+            "example": ""
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-30T09:15:00Z"
+          }
+        }
+      },
+      "OrderEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "customerId",
+          "shopId",
+          "address",
+          "total",
+          "status",
+          "reason",
+          "version",
+          "at"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "example": "2f1c9f0e-6a0b-4c57-9d0e-3b1f6f1d8a11",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "example": "8a4f0d52-1c1e-4f0b-a3f5-6f0e2b7c9d10",
+            "format": "uuid"
+          },
+          "shopId": {
+            "type": "integer",
+            "example": 1
+          },
+          "address": {
+            "type": "integer",
+            "example": 7
+          },
+          "total": {
+            "type": "integer",
+            "description": "Копійки",
+            "example": 48000
+          },
+          "status": {
+            "type": "string",
+            "description": "Стан замовлення",
+            "example": "paid",
+            "enum": [
+              "awaiting_payment",
+              "paid",
+              "delivering",
+              "delivered",
+              "completed",
+              "cancelling",
+              "cancelled"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Чому скасовано: customer, not_enough_money, payment_timeout або payment_cancelled. Інакше порожньо",
+            "example": ""
+          },
+          "version": {
+            "type": "integer",
+            "description": "Якщо він менший за той, що ви вже бачили, повідомлення старе",
+            "example": 2
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-30T09:15:00Z"
+          }
+        }
+      },
+      "Courier": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "x",
+          "y",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 5
+          },
+          "name": {
+            "type": "string",
+            "example": "Оксана"
+          },
+          "x": {
+            "type": "number",
+            "description": "Місце на карті міста, клітинки",
+            "example": 4.25
+          },
+          "y": {
+            "type": "number",
+            "example": 3.17
+          },
+          "state": {
+            "type": "string",
+            "description": "Вільний, їде до крамниці, їде до покупця або зник",
+            "example": "to_customer",
+            "enum": [
+              "free",
+              "to_parcel",
+              "to_customer",
+              "lost"
+            ]
+          },
+          "route": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "example": 62
+            },
+            "description": "Перехрестя, якими він проїде"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "order",
+                "picked",
+                "eta",
+                "before",
+                "until"
+              ],
+              "properties": {
+                "order": {
+                  "type": "string",
+                  "description": "Перші 8 знаків номера замовлення",
+                  "example": "2f1c9f0e"
+                },
+                "picked": {
+                  "type": "boolean",
+                  "description": "Уже в нього",
+                  "example": true
+                },
+                "eta": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Секунд до дверей. null, якщо проїзду немає",
+                  "example": 14
+                },
+                "before": {
+                  "type": "integer",
+                  "description": "До скількох інших дверей він заїде раніше",
+                  "example": 0
+                },
+                "until": {
+                  "type": "integer",
+                  "description": "Скільки перших точок route ведуть до цих дверей",
+                  "example": 6
+                }
+              }
+            }
+          }
+        }
+      },
+      "City": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "couriers",
+          "closed",
+          "waiting"
+        ],
+        "properties": {
+          "couriers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Courier"
+            }
+          },
+          "closed": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "example": 142
+            },
+            "description": "Закриті вулиці й мости"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "order",
+                "node",
+                "handovers"
+              ],
+              "properties": {
+                "order": {
+                  "type": "string",
+                  "description": "Перші 8 знаків номера замовлення",
+                  "example": "7c9e6679"
+                },
+                "node": {
+                  "type": "integer",
+                  "description": "Перехрестя крамниці",
+                  "example": 62
+                },
+                "handovers": {
+                  "type": "integer",
+                  "description": "Скільки разів передавали іншому кур’єру",
+                  "example": 0
+                }
+              }
+            },
+            "description": "Чекають на кур’єра, до 300"
+          }
+        }
+      },
+      "Stock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "wrongProducts",
+          "heldTotal",
+          "settledTotal",
+          "orders",
+          "unsentEvents"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Запаси сходяться із замовленнями",
+            "example": true
+          },
+          "wrongProducts": {
+            "type": "integer",
+            "description": "Товарів із помилкою",
+            "example": 0
+          },
+          "heldTotal": {
+            "type": "integer",
+            "description": "Сплачено, але крамниця грошей ще не отримала, копійки",
+            "example": 48000
+          },
+          "settledTotal": {
+            "type": "integer",
+            "description": "Крамниці вже отримали, копійки",
+            "example": 1250000
+          },
+          "orders": {
+            "type": "object",
+            "description": "Скільки замовлень у кожному стані",
+            "propertyNames": {
+              "enum": [
+                "awaiting_payment",
+                "paid",
+                "delivering",
+                "delivered",
+                "completed",
+                "cancelling",
+                "cancelled"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "example": {
+              "paid": 1,
+              "completed": 42
+            }
+          },
+          "unsentEvents": {
+            "type": "integer",
+            "description": "Повідомлення, які ще не пішли іншим службам",
+            "example": 0
+          }
+        }
+      },
+      "Money": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "totalBalance",
+          "wrongBalances",
+          "escrow",
+          "settled",
+          "revenue",
+          "transfers"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Проведення сходяться",
+            "example": true
+          },
+          "totalBalance": {
+            "type": "integer",
+            "description": "Сума всіх рахунків, завжди 0",
+            "example": 0
+          },
+          "wrongBalances": {
+            "type": "integer",
+            "description": "Рахунків із помилкою",
+            "example": 0
+          },
+          "escrow": {
+            "type": "integer",
+            "description": "Притримано до доставки, копійки",
+            "example": 48000
+          },
+          "settled": {
+            "type": "integer",
+            "description": "Передано крамницям, копійки",
+            "example": 1250000
+          },
+          "revenue": {
+            "type": "integer",
+            "description": "Заробіток сервісу, копійки",
+            "example": 125000
+          },
+          "transfers": {
+            "type": "integer",
+            "description": "Усього проведень",
+            "example": 130
+          }
+        }
+      },
+      "Delivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "waiting",
+          "active",
+          "couriers",
+          "lost",
+          "delivered",
+          "handovers",
+          "joined",
+          "medianSeconds",
+          "p95Seconds"
+        ],
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "description": "Чекають на кур’єра",
+            "example": 1
+          },
+          "active": {
+            "type": "integer",
+            "description": "У дорозі",
+            "example": 6
+          },
+          "couriers": {
+            "type": "integer",
+            "description": "Кур’єрів на зв’язку",
+            "example": 24
+          },
+          "lost": {
+            "type": "integer",
+            "description": "Кур’єрів зникло",
+            "example": 0
+          },
+          "delivered": {
+            "type": "integer",
+            "description": "Доставлено за 10 хвилин",
+            "example": 42
+          },
+          "handovers": {
+            "type": "integer",
+            "description": "З них передавали іншому кур’єру",
+            "example": 2
+          },
+          "joined": {
+            "type": "integer",
+            "description": "З них дорогою з іншим замовленням",
+            "example": 9
+          },
+          "medianSeconds": {
+            "type": "number",
+            "description": "Звичайний час доставки, секунди",
+            "example": 21.4
+          },
+          "p95Seconds": {
+            "type": "number",
+            "description": "95 % доставок швидші, секунди",
+            "example": 48.9
+          }
+        }
+      },
+      "State": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stock",
+          "money",
+          "delivery",
+          "verdict"
+        ],
+        "properties": {
+          "stock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "money": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Delivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "type": "string",
+            "description": "ok: гроші й товар сходяться. moving: тривають платежі. broken: не сходяться. unknown: служба не відповідає",
+            "example": "ok",
+            "enum": [
+              "ok",
+              "moving",
+              "broken",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "e400": {
+        "description": "Тіло запиту не вдалося прочитати, або в ньому є зайві поля.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e401": {
+        "description": "Немає cookie, або її термін минув.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e403": {
+        "description": "Вхід без пароля вимкнено (demo_off).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e404": {
+        "description": "Такого немає.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e422": {
+        "description": "Значення не підходить: пояснення в message.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e502": {
+        "description": "Одна зі служб не відповідає. Повторіть.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e503": {
+        "description": "Ця служба зараз не працює.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e409o": {
+        "description": "Немає стільки товару (out_of_stock) або ключ уже використано для іншого замовлення (key_reused).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "out_of_stock",
+                "message": "some products are not available",
+                "details": [
+                  {
+                    "productId": 104,
+                    "requested": 3,
+                    "available": 1
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "e409c": {
+        "description": "Вже пізно: кур’єр забрав замовлення (wrong_status).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e409b": {
+        "description": "Немає кого зупиняти: ніхто не працює (nobody).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e429": {
+        "description": "Забагато запитів. Зачекайте трохи.",
+        "content": {
+          "text/html": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "full": {
+        "description": "Глядачів уже 2000. Спробуйте через 10 секунд, тіло порожнє.",
+        "headers": {
+          "Retry-After": {
+            "description": "Через скільки секунд спробувати",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "customer": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kvartal",
+        "description": "Потрібна cookie покупця: її видає POST /api/session."
+      },
+      "operator": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kvartal_operator",
+        "description": "Потрібна cookie оператора: її видає POST /api/control/demo."
+      }
+    }
+  }
+}
