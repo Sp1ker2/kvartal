@@ -91,7 +91,7 @@ function attempt(verb, path, op) {
     go.disabled = true
     const from = performance.now()
     try {
-      const r = await fetch(url, { method: verb.toUpperCase(), headers: { ...Object.fromEntries(inputs.filter(([p, i]) => p.in === 'header' && i.value).map(([p, i]) => [p.name, i.value])), ...(key && op.security?.length ? { Authorization: `Bearer ${key}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) }, body: text?.value })
+      const r = await fetch(url, { method: verb.toUpperCase(), headers: { ...Object.fromEntries(inputs.filter(([p, i]) => p.in === 'header' && i.value).map(([p, i]) => [p.name, i.value])), ...(key && op.security?.some((s) => 'key' in s) ? { Authorization: `Bearer ${key}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) }, body: text?.value })
       const got = await r.text()
       let shown = got
       try { shown = JSON.stringify(JSON.parse(got), null, 2) } catch { /* not JSON */ }
