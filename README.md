@@ -35,6 +35,14 @@ docker compose up -d --build --wait
 
 Крамниця відкриється на http://localhost:8095, пульт на http://localhost:8095/control/.
 
+## API
+
+Усе, що роблять крамниця і пульт, доступне й програмам: товари, замовлення, гаманець, живе місто.
+
+- [Документація](https://sp1ker2.github.io/kvartal/docs/) з прикладами на curl, JavaScript і Python.
+- [openapi.json](web/public/docs/openapi.json): опис для програм, OpenAPI 3.1.
+- У запущеній системі та сама сторінка (http://localhost:8095/docs/) надсилає запити просто з браузера.
+
 ## З чого зроблено
 
 Go (замовлення, платежі, шлюз), Python (диспетчер і кур’єри), Vue, Angular, TypeScript, PostgreSQL, NATS, Docker.
