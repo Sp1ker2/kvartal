@@ -26,6 +26,7 @@ const hint = computed(() => (!store.lines.length ? 'Додайте щось до
     <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 10 16 17 3 10z" fill="#ff7d55" /><path d="M3 10v11l13 8V17z" fill="#d8432a" /><path d="M29 10v11l-13 8V17z" fill="#8f2716" /></svg>Квартал</h1>
     <p class="about">Живе місто, навчальні гроші</p>
     <a :href="`${base}control/`">Пульт</a>
+    <a :href="`${base}docs/`">API</a>
     <a href="https://github.com/Sp1ker2/kvartal">Код</a>
     <HouseSwitch :dark="dark" @toggle="dark = toggleTheme()" />
   </header>
