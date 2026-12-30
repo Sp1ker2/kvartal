@@ -14,7 +14,8 @@ from contextlib import asynccontextmanager
 
 import httpx
 import nats
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .city import City
@@ -232,7 +233,7 @@ async def rush(body: Rush):
 async def break_courier(body: Break):
     courier = app.state.life.break_courier(body.courierId, body.seconds)
     if courier is None:
-        raise HTTPException(409, "nobody to stop")
+        return JSONResponse({"error": {"code": "nobody", "message": "nobody to stop"}}, 409)
     return {"courierId": courier.id, "name": courier.name}
 
 

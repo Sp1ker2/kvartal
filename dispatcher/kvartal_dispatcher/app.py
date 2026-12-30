@@ -106,7 +106,7 @@ async def deliver(order_id: UUID, report: Report, request: Request):
 @app.post("/roads/{edge_id}/close", status_code=204)
 async def close_road(edge_id: int, request: Request, seconds: Annotated[int, Query(ge=0, le=120)] = 30):
     if edge_id not in request.app.state.dispatch.city.edges:
-        raise HTTPException(404, "no such street")
+        return JSONResponse({"error": {"code": "not_found", "message": "no such street"}}, 404)
     await request.app.state.dispatch.close_road(edge_id, seconds)
 
 
