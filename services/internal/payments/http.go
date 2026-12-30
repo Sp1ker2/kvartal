@@ -77,7 +77,7 @@ func Handler(s *Service) http.Handler {
 			return 0, nil, err
 		}
 		if in.Reference == "" || in.Amount < 1 || in.Amount > 100_000_000 {
-			return 0, nil, web.Fail(422, "validation", "reference and an amount up to 1 000 000 rubles are required")
+			return 0, nil, web.Fail(422, "validation", "reference and an amount up to 1 000 000 hryvnias are required")
 		}
 		// Scoped by customer: one cannot use up another's reference.
 		balance, err := s.TopUp(r.Context(), id, id.String()+":"+in.Reference, in.Amount)
