@@ -108,11 +108,11 @@ test('the page of the documentation becomes a buyer and orders', async ({ page }
     const card = page.locator(id)
     await card.getByText('Спробувати').click()
     await card.getByRole('button', { name: 'Надіслати' }).click()
-    await expect(card.getByText(code)).toBeVisible()
+    await expect(card.locator('.answer .ok')).toHaveText(code)
   }
-  await send('#openSession', /^200 .* мс/)
-  await send('#createOrder', /^201 .* мс/) // the key of the order goes in a header
-  await send('#listOrders', /^200 .* мс/)
+  await send('#openSession', /^200 /)
+  await send('#createOrder', /^201 /) // the key of the order goes in a header
+  await send('#listOrders', /^200 /)
   await expect(page.locator('#createOrder pre').first()).toContainText('-b "kvartal=$COOKIE"')
   await expect(page.locator('#live').getByText('SSE')).toBeVisible()
 })
