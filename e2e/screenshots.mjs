@@ -1,7 +1,7 @@
 // Pictures for the README: node screenshots.mjs
 import { chromium } from '@playwright/test'
 const url = process.env.BASE_URL ?? 'http://localhost:8095'
-const browser = await chromium.launch({ channel: process.env.CHANNEL })
+const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--mute-audio'] })
 const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, colorScheme: 'light' })
 const shop = await context.newPage()
 await shop.goto(url)

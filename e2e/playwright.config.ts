@@ -8,6 +8,7 @@ export default defineConfig({
   workers: 1, // tests share one city and break it in different ways
   forbidOnly: !!process.env.CI,
   use: {
+    launchOptions: { args: ['--mute-audio'] },
     baseURL: process.env.BASE_URL ?? 'http://localhost:8095',
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
