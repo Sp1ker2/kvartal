@@ -259,6 +259,10 @@
           "409": {
             "$ref": "#/components/responses/e409o"
           }
+        },
+        "x-gives": {
+          "/api/orders/{id}": "id",
+          "/api/control/orders/{id}": "id"
         }
       }
     },

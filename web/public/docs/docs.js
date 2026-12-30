@@ -22,11 +22,15 @@ function example(schema) {
   return { array: s.items ? [example(s.items)] : [], object: {}, string: '', integer: 1, number: 1.5, boolean: true }[one(s.type)] ?? null
 }
 const names = { string: 'рядок', integer: 'ціле число', number: 'число', boolean: 'так або ні', array: 'список', object: 'об’єкт' }
-const kind = (s) => (s.enum ? s.enum.map((v) => JSON.stringify(v)).join(', ') : names[one(s.type)] ?? 'об’єкт') + ([s.type].flat().includes('null') ? ' або null' : '')
+const kind = (s) => (s.const !== undefined ? JSON.stringify(s.const) : s.enum ? s.enum.map((v) => JSON.stringify(v)).join(', ') : names[one(s.type)] ?? 'об’єкт') + ([s.type].flat().includes('null') || choice(s)?.some((v) => v.type === 'null') ? ' або null' : '')
+/** What the value may be: one of several things. */
+function choice(s) { return s.oneOf ?? s.anyOf }
 
 function fields(schema, before = '', deep = 0) {
   const s = see(schema) ?? {}
   if (one(s.type) === 'array') return fields(s.items, `${before}[]`, deep)
+  const ways = choice(s)?.map(see).filter((v) => v.type !== 'null')
+  if (ways) return ways.flatMap((v) => [...(ways.length > 1 && v.title ? [[`${before}: ${v.title}`, 'один із варіантів', v.description ?? '']] : []), ...fields(v, before, deep)])
   const all = s.allOf ? Object.assign({}, ...s.allOf.map((p) => see(p).properties)) : s.properties
   if (!all || deep > 3) return []
   return Object.entries(all).flatMap(([k, v]) => {
@@ -76,10 +80,18 @@ function code(all) {
   return $('div', { className: 'code' }, $('div', { className: 'tabs' }, $('span', { role: 'tablist', 'aria-label': 'Приклад' }, ...tabs), copy), pre)
 }
 
+/** Where the numbers that the server gives are needed again: a new order is at once in the field of the request that cancels it. */
+const places = []
+const give = (op, got) => {
+  for (const [to, field] of Object.entries(op['x-gives'] ?? {}))
+    for (const p of places) if (p.path.startsWith(to) && to.endsWith(`{${p.name}}`) && got?.[field] !== undefined) p.input.value = got[field]
+}
+
 /** Sends a real request, when the page is opened from a running server. */
 function attempt(verb, path, op) {
   if (!alive || op['x-stream']) return null
   const inputs = params(op).map((p) => [p, $('input', { value: p.example ?? (p.required ? example(p.schema) : '') })])
+  for (const [p, input] of inputs) if (p.in === 'path') places.push({ path, name: p.name, input })
   const body = see(op.requestBody)?.content?.['application/json']
   const text = body && $('textarea', { rows: 6, 'aria-label': 'Тіло запиту', value: JSON.stringify(body.example ?? example(body.schema), null, 2) })
   const out = $('div', { className: 'answer', role: 'status' })
@@ -94,7 +106,11 @@ function attempt(verb, path, op) {
       const r = await fetch(url, { method: verb.toUpperCase(), headers: { ...Object.fromEntries(inputs.filter(([p, i]) => p.in === 'header' && i.value).map(([p, i]) => [p.name, i.value])), ...(key && op.security?.some((s) => 'key' in s) ? { Authorization: `Bearer ${key}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) }, body: text?.value })
       const got = await r.text()
       let shown = got
-      try { shown = JSON.stringify(JSON.parse(got), null, 2) } catch { /* not JSON */ }
+      try {
+        const read = JSON.parse(got)
+        shown = JSON.stringify(read, null, 2)
+        if (r.ok) give(op, read)
+      } catch { /* not JSON */ }
       out.replaceChildren($('p', { className: r.ok ? 'ok' : 'bad' }, `${r.status} ${r.statusText}, ${Math.round(performance.now() - from)} мс`), ...(shown ? [$('div', { className: 'code' }, $('pre', { tabIndex: 0, 'aria-label': 'Відповідь' }, shown.slice(0, 20000)))] : []))
     } catch (e) {
       out.replaceChildren($('p', { className: 'bad' }, `Сервер не відповів: ${e.message}`))
